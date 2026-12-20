@@ -36,7 +36,7 @@ On 20 December 2026 a protected preview in `hkg1` checked an HTTPS request and a
 
 ## Release from a checkout
 
-Run the checks in the [README](../README.md) and inspect the source files selected for upload. A deployment uses the package manifest and lockfile, `vercel.json`, `index.html`, `tools/build.mjs` and the `api`, `server`, `assets` and `src` directories. The local issue tracker, tests, personal credentials and generated files stay outside the upload.
+Run the checks in the [README](../README.md) and inspect the source files selected for upload. A deployment uses the package manifest and lockfile, `vercel.json`, `index.html`, `tools/build.mjs`, `tools/sizes.mjs` and the `api`, `server`, `assets` and `src` directories. The local issue tracker, tests, personal credentials and generated files stay outside the upload.
 
 With Vercel MCP, select the existing `goldfish-recess` project, create a production deployment from the source files and check its deployment status and aliases. The checkout can also be deployed with an authenticated Vercel CLI.
 

@@ -2,6 +2,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { reportSizes } from './sizes.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = (name, encoding='utf8') => readFile(new URL(name, root),encoding);
@@ -32,9 +33,11 @@ async function save(name,template,styles) {
   if (/(?:src|href)="(?:src|assets)\//.test(result)||!result.includes(font)) throw new Error('Unbundled asset in '+name);
   const url=new URL(name,out);
   await writeFile(url,result);
-  console.log(fileURLToPath(url)+' ('+Buffer.byteLength(result)+' bytes)');
+  const bytes=Buffer.byteLength(result);
+  console.log(fileURLToPath(url)+' ('+bytes+' bytes)');
+  return bytes;
 }
-await save('goldfish-recess.html',html,css);
+const offlineBytes=await save('goldfish-recess.html',html,css);
 
 // Optional fixed-height frame for an inline interactive preview in a longer page.
 if (process.argv.includes('--inline')) {
@@ -54,10 +57,12 @@ await mkdir(web,{recursive:true});
 const webPage = source.replace(/  <script src="[^"]+"><\/script>\n/g,'')
   .replace('</body>', '  <script src="/game.js"></script>\n</body>')
   .replace('src/style.css','/style.css');
-await Promise.all([
-  writeFile(new URL('index.html',web),webPage),
-  writeFile(new URL('game.js',web),scripts.join('\n')),
-  writeFile(new URL('style.css',web),css.replace('../assets/Cubic_11.woff2','/Cubic_11.woff2')),
-  writeFile(new URL('Cubic_11.woff2',web),Buffer.from(font,'base64')),
-  writeFile(new URL('OFL.txt',web),license)
-]);
+const assets={
+  'index.html':webPage,
+  'game.js':scripts.join('\n'),
+  'style.css':css.replace('../assets/Cubic_11.woff2','/Cubic_11.woff2'),
+  'Cubic_11.woff2':Buffer.from(font,'base64'),
+  'OFL.txt':license
+};
+await Promise.all(Object.entries(assets).map(([name,data])=>writeFile(new URL(name,web),data)));
+await reportSizes(offlineBytes,assets);

@@ -122,6 +122,8 @@ npm start
 
 Open [the local game](http://127.0.0.1:46734/) while the server runs. The server defaults to the loopback interface. The build also produces `dist/goldfish-recess.html` for offline play and `dist/web/` for Vercel. The optional `--inline` flag produces a version for an embedded frame.
 
+The **1,000,000-byte limit** applies only to the standalone HTML. At `3be320d` it used 938,602 raw bytes, leaving 61,398 bytes for growth. If it exceeds the limit, the build [reports the excess](tools/sizes.mjs) and fails. The log and GitHub Actions summary also show raw bytes and estimates for gzip level 9 and Brotli quality 6 per hosted file.
+
 Run browser checks in another terminal. Set `CHROMIUM_PATH` if using an existing Chromium binary.
 
 ```sh
