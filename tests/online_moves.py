@@ -1,6 +1,7 @@
 """Verify controls and private prompts across a live four-seat room."""
 import argparse
 import os
+from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 from browser_smoke import fits, stick_point
@@ -18,7 +19,7 @@ OBSERVE = """() => {
     Arena.Screen.prototype.draw=function(s){
         window.board=s;
         if(!window.report || report.id!==s.id) {
-            window.report={id:s.id,seat:this.seat,seen:[],secret:true,puffs:0};
+            window.report={id:s.id,seat:this.seat,secret:true,puffs:0};
         }
         if(s.id==='flight'){
             const [,pilot,,guard]=s.players;
@@ -54,18 +55,50 @@ OBSERVE = """() => {
             }
             if('switch' in s || 'lightPlan' in s) report.secret=false;
         }
-        if(s.id==='memory' && s.index===0){
-            if(s.phase==='show' && s.display>=0) report.seen[s.display]=s.patterns[this.seat][s.display];
-            if(s.phase==='play' && (s.players.some(p=>p.answers.some(Boolean) || p.score>0)
-                || s.patterns.some(row=>row.some(Boolean)) || s.sequence.some(Boolean))) report.secret=false;
-            if(s.phase==='reveal') report.scores=s.players.map(p=>p.score);
-        }
         draw.call(this,s);
     };
 }"""
 
 
-def play(browser,url,server=False):
+def check_memory(pages,start,finish):
+    observer=Path(__file__).with_name("memory-view.js").read_text(encoding="utf-8")
+    for page in pages:
+        page.evaluate(observer)
+    start("memory","黑板記憶王")
+    total=0
+    for index,size in enumerate([3,4,5,5,6]):
+        for seat,client in enumerate(pages):
+            client.wait_for_function("i=>board.index===i && board.phase==='play'",arg=index)
+            assert client.evaluate("memoryProbe.safe && memoryProbe.initial"), (seat,index,"unsealed board")
+            assert client.evaluate("""([i,n])=>{
+                const {wire,paint,audio}=memoryProbe.sets[i];
+                return wire.length===n && wire.join()===paint.join() && wire.join()===audio.join();
+            }""",[index,size]),(seat,index,"screen/audio mismatch")
+            if seat%2:
+                # All taps arrive before the next browser repaint.
+                client.evaluate("""i=>{
+                    for(const bit of memoryProbe.sets[i].paint) for(const type of ['keydown','keyup']) {
+                        const code=({1:'KeyA',2:'KeyD',4:'Space'})[bit];
+                        document.body.dispatchEvent(new KeyboardEvent(type,{bubbles:true,cancelable:true,code}));
+                    }
+                }""",index)
+            else:
+                for bit in client.evaluate("i=>memoryProbe.sets[i].paint",index):
+                    client.keyboard.press({1:"a",2:"d",4:"Space"}[bit])
+                    client.wait_for_timeout(50)
+        total+=size+2
+        for seat,client in enumerate(pages):
+            client.wait_for_function("i=>memoryProbe.sets[i]?.scores",arg=index)
+            assert client.evaluate("""([i,total])=>{
+                const set=memoryProbe.sets[i];
+                return memoryProbe.safe && set.reveal && set.scores.every(n=>n===total);
+            }""",[index,total]),(seat,index,"reveal or score mismatch")
+    assert pages[1].evaluate("memoryProbe.renewed"), ("No fresh prompt",pages[1].evaluate("memoryProbe.renewals"))
+    print("Four private memory rows matched the board, canvas and Web Audio through all five sets and a renewal.",flush=True)
+    finish()
+
+
+def play(browser,url,server=False,memory_only=False):
     pages,errors=[],[]
     try:
         for i in range(4):
@@ -117,6 +150,12 @@ def play(browser,url,server=False):
             for client in pages:
                 wait(client,"#code")
             assert not errors,errors
+
+        if memory_only:
+            check_memory(pages,start,finish)
+            for client in reversed(pages):
+                click(client,"exit-room")
+            return
 
         start("flight","紙飛機穿雲")
         third.keyboard.down("ArrowUp")
@@ -203,33 +242,7 @@ def play(browser,url,server=False):
         print("A guest blocked by touch. Four screens agreed on a sprint, a yellow run and a red penalty.",flush=True)
         finish()
 
-        start("memory","黑板記憶王")
-        rows=[]
-        for client in pages:
-            client.wait_for_function("() => board.phase==='play'")
-            row=client.evaluate("report.seen")
-            assert len(row)==3 and all(row)
-            rows.append(row)
-        assert len({tuple(row) for row in rows})==4
-        for i,(client,row) in enumerate(zip(pages,rows)):
-            if i%2:
-                # All three taps arrive before the next browser repaint.
-                client.evaluate("""row=>{
-                    for(const bit of row) for(const type of ['keydown','keyup']) {
-                        const code=({1:'KeyA',2:'KeyD',4:'Space'})[bit];
-                        document.body.dispatchEvent(new KeyboardEvent(type,{bubbles:true,cancelable:true,code}));
-                    }
-                }""",row)
-            else:
-                for bit in row:
-                    client.keyboard.press({1:"a",2:"d",4:"Space"}[bit])
-                    client.wait_for_timeout(50)
-        for client in pages:
-            client.wait_for_function("() => report.scores")
-            scores=client.evaluate("report.scores")
-            assert scores==[5]*4, (rows,scores)
-        print("Every seat remembered its own row. All four got full credit at reveal.",flush=True)
-        finish()
+        check_memory(pages,start,finish)
         for client in reversed(pages):
             click(client,"exit-room")
     finally:
@@ -241,10 +254,11 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("url",nargs="?",default="http://127.0.0.1:46734/")
     parser.add_argument("--server",action="store_true")
+    parser.add_argument("--memory-only",action="store_true")
     args=parser.parse_args()
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         try:
-            play(browser,args.url.rstrip("/")+"/",args.server)
+            play(browser,args.url.rstrip("/")+"/",args.server,args.memory_only)
         finally:
             browser.close()

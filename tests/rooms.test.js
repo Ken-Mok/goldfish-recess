@@ -277,35 +277,111 @@ test('a relay can deliver several ordered memory taps in one simulation tick',()
   assert.deepEqual(host.frame.players[0].answers,[0,0,0]);
   assert.equal(s.players[0].score,0);
 });
-test('each seat has its own prompts, with no pattern or choices available during a reconnect',()=>{
-  const {players,host,room,start,launch,send,tick,lobby}=group();
+test('all five server memory sets deliver only the viewer’s symbol and pitch until reveal',()=>{
+  const {players,room,start,launch,send,tick,lobby}=group();
   start('memory');launch();
-  const seen=players.map(()=>[]);
-  while(host.frame?.phase!=='play') {
-    tick(2);
-    const view=host.frame;
-    assert.ok(view.patterns);
-    for(const [i,row] of view.patterns.entries()) {
-      assert.ok(row.filter(Boolean).length<=1);
-      if(view.phase==='show' && view.display>=0) seen[i][view.display]=row[view.display];
+  const s=room.round;
+  const check=(view,i)=>{
+    assert.ok(!('patterns' in view));
+    const row=s.patterns[i].map((key,j)=>s.phase==='show' && s.display===j?key:0);
+    assert.deepEqual(view.sequence,row);
+    for(const p of view.players) assert.deepEqual(p.answers,s.players[p.i].answers.map(()=>0));
+    for(const cue of view.signals) {
+      assert.notEqual(cue.type,'cue');
+      if(cue.type==='note') assert.deepEqual(cue,{type:'note',pitch:row[s.display]});
+    }
+  };
+  for(const [i,client] of players.entries()) {
+    for(const {round,...meta} of client.packets) {
+      assert.doesNotMatch(JSON.stringify(meta),/"(patterns|sequence|answers|pitch)":/);
+      if(round) check(round,i);
     }
   }
-  assert.ok(host.frame.patterns.flat().every(n=>!n));
-  for(let i=0;i<4;i++) send(players[i],'input',{held:0,pressed:seen[i][0]});
-  tick(2);
-  const {token}=players[2].welcome;
-  lobby.drop(players[2]);players[2]=peer();
-  send(players[2],'resume',{token,code:room.code});
-  const view=players[2].last.round;
-  assert.ok(view.patterns.flat().every(n=>!n));
-  for(const p of view.players) assert.deepEqual(p.answers,[0]);
-  for(let j=1;j<3;j++) {
-    for(let i=0;i<4;i++) send(players[i],'input',{held:0,pressed:seen[i][j]});
-    tick(2);
+  let score=0;
+  for(let set=0;set<5;set++) {
+    const seen=players.map(()=>[]),notes=players.map(()=>[]);
+    while(s.index<set || s.phase==='show') {
+      tick(2);
+      assert.ok(!s.done);
+      if(s.index<set) continue;
+      assert.equal(s.index,set);
+      for(const [i,{frame}] of players.entries()) {
+        check(frame,i);
+        if(frame.display>=0) seen[i][frame.display]=frame.sequence[frame.display];
+        for(const cue of frame.signals) if(cue.type==='note') notes[i].push(cue.pitch);
+      }
+    }
+    assert.deepEqual(seen,s.patterns);
+    assert.deepEqual(notes,seen);
+    for(let j=0;j<s.sequence.length;j++) {
+      for(const [i,client] of players.entries()) send(client,'input',{held:0,pressed:seen[i][j]});
+      tick(2);
+      if(s.phase==='play') for(const [i,client] of players.entries()) check(client.frame,i);
+      if(!j && !set) {
+        const {token}=players[2].welcome;
+        lobby.drop(players[2]);players[2]=peer();
+        send(players[2],'resume',{token,code:room.code});
+        check(players[2].last.round,2);
+      }
+    }
+    score+=s.sequence.length+2;
+    for(const {frame} of players) {
+      assert.equal(frame.phase,'reveal');
+      assert.deepEqual(frame.patterns,seen);
+      assert.deepEqual(frame.players.map(p=>p.answers),seen);
+      assert.ok(frame.players.every(p=>p.score===score));
+    }
   }
-  assert.deepEqual(host.frame.players.map(p=>p.score),[5,5,5,5]);
-  assert.deepEqual(host.frame.patterns,seen);
 });
+test('rejoining a memory checkpoint between frames keeps the pending note personal',()=>{
+  const {room,start,launch,tick,players}=group();
+  start('memory');launch();tick(1);
+  const {patterns}=room.round;
+  const restored=Room.restore(room.snapshot(),100);
+  const lobby=new Lobby({now:()=>100});
+  lobby.rooms.set(room.code,restored);
+  const clients=players.map((old,i)=>{
+    const client=peer();
+    lobby.message(client,{type:'resume',code:room.code,token:old.welcome.token});
+    const {round}=client.last;
+    assert.ok(!('patterns' in round));
+    assert.deepEqual(round.sequence,[patterns[i][0],0,0]);
+    assert.deepEqual(round.signals,[]);
+    return client;
+  });
+  lobby.step();
+  for(const [i,client] of clients.entries()) {
+    assert.deepEqual(client.frame.sequence,[patterns[i][0],0,0]);
+    assert.deepEqual(client.frame.signals,[{type:'note',pitch:patterns[i][0]}]);
+  }
+});
+
+test('a shared memory frame exposes no seat-zero fallback row or pitched note',()=>{
+  const s=Game.create('memory',{humans:4,seed:28});
+  Game.step(s);
+  const sounds=[{type:'note',pitch:s.sequence[0]}];
+  const common=RoundSync.frame(s,sounds);
+  assert.deepEqual(common.sequence,[0,0,0]);
+  assert.ok(!('patterns' in common));
+  assert.deepEqual(common.signals,[{type:'cue'}]);
+  const encode=RoundSync.encoder({type:'frame',round:common},s);
+  for(const [i,row] of s.patterns.entries()) {
+    const {round}=JSON.parse(encode(i));
+    assert.deepEqual(round.sequence,[row[0],0,0]);
+    assert.deepEqual(round.signals,[{type:'note',pitch:row[0]}]);
+  }
+  assert.deepEqual(JSON.parse(encode()).round.sequence,[0,0,0]);
+  delete s.patterns[2];
+  assert.deepEqual(JSON.parse(encode(2)).round.sequence,[0,0,0]);
+
+  const solo=Game.create('memory',{seed:28});
+  Game.step(solo);
+  assert.deepEqual(solo.signals,[{type:'note',pitch:solo.sequence[0]}]);
+  const fallback=RoundSync.frame(solo,solo.signals,0);
+  assert.deepEqual(fallback.sequence,[solo.sequence[0],0,0]);
+  assert.deepEqual(fallback.signals,solo.signals);
+});
+
 test('copying the public answer row cannot earn points in memory',()=>{
   const {players,host,room,start,launch,send,tick}=group();
   start('memory');launch();

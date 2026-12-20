@@ -446,19 +446,20 @@ test('the host sees each steering step and hears each sound once without additio
   play.close();
 });
 
-function directTabs(game='balloons',hidden=false) {
+function directTabs(game='balloons',hidden=false,count=2) {
   const vm=require('node:vm'),fs=require('node:fs');
-  const {host,seats:[,guest]}=table();
+  const {host,seats}=table(count),guests=seats.slice(1);
   host.post({type:'configure',count:3,difficulty:1,game});
-  launch(host,[guest]);
-  const views=[[],[]],tabs=[],results=[],commands=[];
+  launch(host,guests);
+  const views=seats.map(()=>[]),sent=seats.map(()=>[]),tabs=[],results=[],commands=[];
   let now=0,timer,dropBoard=false;
   class Channel {
     constructor(seat) {this.seat=seat;}
     update() {}
-    broadcast(encode) {this.send(1,encode(1));}
+    broadcast(encode) {for(const guest of guests) this.send(guest.seat,encode(guest.seat));}
     send(i,data) {
       const packet=JSON.parse(data);
+      if(this.seat===0) sent[i].push(packet);
       if(packet.type==='input') commands.push(packet);
       if(dropBoard && packet.type==='board') {dropBoard=false;return;}
       if(tabs[i].info) tabs[i].receive(this.seat,packet);
@@ -473,15 +474,55 @@ function directTabs(game='balloons',hidden=false) {
   const Play=vm.runInContext(fs.readFileSync(require.resolve('../src/direct.js'),'utf8')+
     '\nDirectPlay',context);
   for(const [i,view] of views.entries()) tabs.push(new Play(i,m=>results.push(m),m=>view.push(m)));
-  tabs[1].update(guest.state);
+  for(const guest of guests) tabs[guest.seat].update(guest.state);
   tabs[0].update(host.state);
-  return {host:tabs[0],guest:tabs[1],views,commands,results,
+  return {host:tabs[0],guest:tabs[1],views,sent,commands,results,
     tick(n) {for(let j=0;j<n;j++) {now+=1000/60;timer();}},
     wait(ms) {now+=ms;return now;},
     loseNextBoard() {dropBoard=true;},
-    rejoin() {tabs[1].update(guest.state);}
+    rejoin(i=1) {tabs[i].update(seats[i].state);}
   };
 }
+
+test('direct memory sends each guest and the local host one prompt and one note per symbol',()=>{
+  const {host,views,sent,results,tick,rejoin}=directTabs('memory',false,4);
+  assert.doesNotMatch(JSON.stringify(host.info),/"(round|patterns|sequence|answers|pitch)":/);
+  tick(138);
+  for(let i=1;i<4;i++) {
+    rejoin(i);
+    const sync=sent[i].at(-1);
+    assert.equal(sync.type,'board');
+    assert.equal(sync.round.display,0);
+    assert.deepEqual(sync.round.signals,[]);
+  }
+  host.visibility(true);
+  host.visibility(false);
+  tick(43*60);
+  assert.equal(results.length,1);
+  assert.doesNotMatch(JSON.stringify(results),/"(round|patterns|sequence|answers|pitch)":/);
+  for(const [i,messages] of views.entries()) {
+    const boards=messages.filter(m=>m.round).map(m=>m.round);
+    if(i) assert.deepEqual(sent[i].filter(m=>m.round).map(m=>m.round),boards);
+    for(let set=0;set<5;set++) {
+      const frames=boards.filter(s=>s.index===set);
+      const row=frames.find(s=>s.phase==='reveal').patterns[i];
+      const notes=[];
+      for(const s of frames) {
+        if(s.phase==='reveal') continue;
+        assert.ok(!('patterns' in s));
+        assert.deepEqual(s.sequence,row.map((key,j)=>s.phase==='show' && s.display===j?key:0));
+        for(const sound of s.signals) {
+          assert.notEqual(sound.type,'cue');
+          if(sound.type==='note') {
+            assert.equal(sound.pitch,s.sequence[s.display]);
+            notes.push(sound.pitch);
+          }
+        }
+      }
+      assert.deepEqual(notes,[...row]);
+    }
+  }
+});
 
 test('direct boards, live frames and sync responses keep future events and CPU plans private',()=>{
   for(const id of ['orders','hoops','treasure','fishing']) {

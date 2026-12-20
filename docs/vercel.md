@@ -25,6 +25,8 @@ Both modes validate input bits for the active game and bind controls to the conn
 
 The simulation decides when to switch lights, issue a wave warning or evaluate a memory set. Frames omit upcoming switches, waves, hidden answers, decoy identities and bite times, including the frame sent on reconnect. A healthy socket renewal preserves the current simulation and peer channels. A direct room checkpoint holds party state without a game board. If a host loses the simulation, replay only the unfinished round and retain all earlier stars. Reload older pages before starting a new party so every device has the new controls.
 
+In 黑板記憶王 the simulation keeps the four private patterns. The server or trusted direct host sends each seat only its current symbol in the sequence and the matching note. The other positions are blank, including when the player rejoins mid-prompt. A fresh board is silent. During entry, each row shows the number of taps accepted. The reveal includes all four rows and the scores. The host still has the full game in memory. Use server mode when the host should see only their own prompts.
+
 The memory game keeps a bounded queue of button presses per seat. A slow browser or a relay can deliver several presses together, including two presses of the same key. Preserve their order until the game consumes them. The room builds this queue from validated individual messages and clears it on disconnect.
 
 ## Connection limits

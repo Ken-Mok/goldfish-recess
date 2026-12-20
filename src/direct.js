@@ -94,7 +94,10 @@ class DirectPlay {
     const local=JSON.parse(encode(this.seat));
     // The network packet collects two ticks of sounds. The host already
     // played the first tick, so keep only cues from this step.
-    if(local.type==='frame') local.round.signals=this.match.round.signals.map(s=>({...s}));
+    if(local.type==='frame') {
+      const count=this.match.round.signals.length;
+      local.round.signals=count?local.round.signals.slice(-count):[];
+    }
     this.display(local);
   }
   receive(i,packet) {
