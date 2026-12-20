@@ -217,10 +217,11 @@ def run_party(browser, file):
     assert page.locator("#sound").get_attribute("aria-label") == "開聲"
     click(page, "records")
     assert page.locator(".book-totals b").first.inner_text() == "1"
-    earlier = page.locator('.tile:not([data-id="quizZh"]) small')
+    earlier = page.locator('.tile:not([data-id^="quiz"]) small')
     assert earlier.count() == 15
     assert all("分" in score for score in earlier.all_inner_texts())
-    assert page.locator('.tile[data-id="quizZh"] small').inner_text() == "未有紀錄"
+    for quiz in ("quizZh", "quizEn"):
+        assert page.locator(f'.tile[data-id="{quiz}"] small').inner_text() == "未有紀錄"
     assert not errors, errors
     page.close()
     print(file, "completed a fifteen-round keyboard party, pause, award and reload")

@@ -28,6 +28,16 @@ const Icons = (() => {
       p.poly([11,10,14,13,9,19,6,20,7,16],ink);
       p.rect(9,14,2,2,cream);p.rect(5,21,4,1,ink);
     },
+    quizAirmail(p) {
+      p.round(1,5,22,15,2,ink);p.rect(2,6,20,13,cream);
+      for(const x of [3,9,15]) {
+        p.rect(x,6,3,1,blue);p.rect(x+3,18,3,1,'#d65158');
+      }
+      p.path([2,8,12,15,21,8],'#5385aa');
+      p.path([3,17,8,13],'#5385aa');p.path([21,17,16,13],'#5385aa');
+      p.rect(12,2,10,11,ink);p.rect(13,3,8,9,'#83cfff');
+      p.path([15,10,15,6,16,5,18,5,19,6,19,10],ink);p.rect(16,8,3,1,ink);
+    },
     network(p) {
       p.oval(12,12,10,10,blue);p.oval(12,11,9,9,sky);
       p.poly([4,10,7,5,12,4,14,7,9,10,10,14,6,13],'#26b873');

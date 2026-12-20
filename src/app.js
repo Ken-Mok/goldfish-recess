@@ -319,7 +319,7 @@
     decorate(match);soundIcon();
     phoneGuide=overlay?Phone.attach(match,mySeat(),leftHand):null;
     phoneGuide?.(round);
-    renderer=g.quiz?quizBoard($('field'),$('time')):new Arena.Screen($('field'),round,settings.order,mySeat());
+    renderer=g.quiz?quizBoard($('field'),$('time'),g):new Arena.Screen($('field'),round,settings.order,mySeat());
     drawBoard();
     $('announcer').textContent=g.title+'。'+instructions(g).rule;
     if(!net) Sound.effect('count');

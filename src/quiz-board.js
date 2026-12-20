@@ -1,8 +1,8 @@
 // Render only the quiz's public view. Update the visible clock separately from the cards.
-function quizBoard(root,clock) {
+function quizBoard(root,clock,{lang,theme}={}) {
   const letters=['A','B','C'];
   const reactions={
-    'sole':'得一位答啱！','all-wrong':'全班估錯！燈籠都擰晒頭。','all-timeout':'夠鐘！四張白卷。'
+    'sole':'得一位答啱！','all-wrong':theme==='airmail'?'全班估錯！封信兜返轉頭。':'全班估錯！燈籠都擰晒頭。','all-timeout':'夠鐘！四張白卷。'
   };
   root.innerHTML='<div class="quiz-banner"><span class="quiz-ribbon" aria-hidden="true"></span><span class="quiz-number"></span><span class="quiz-ribbon" aria-hidden="true"></span></div>'+
     '<h3 class="quiz-question"></h3><div class="quiz-options">'+letters.map(letter=>
@@ -13,6 +13,10 @@ function quizBoard(root,clock) {
   const number=root.querySelector('.quiz-number');
   const prompt=root.querySelector('.quiz-question');
   const cards=Array.from(root.querySelectorAll('.quiz-card'));
+  if(lang) {
+    prompt.lang=lang;
+    for(const card of cards) card.lastElementChild.lang=lang;
+  }
   const seats=Array.from(root.querySelectorAll('.quiz-seats div')).map(tile=>({
     tile,face:tile.querySelector('i'),status:tile.querySelector('span')
   }));

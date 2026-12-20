@@ -458,10 +458,10 @@ const Recess = (() => {
   }
   const makeQuiz=typeof module==='undefined'?schoolQuiz:require('./quiz.js');
   const zh=typeof module==='undefined'?cantoneseQuiz:require('./quiz-zh.js');
-  const quiz=makeQuiz({choices,FPS,flag},zh);
-  rules[quiz.game.id]={init:quiz.init,tick:quiz.tick,bot:quiz.bot};
-  // Only the practice picker and local records include the unreleased quiz.
-  const practiceCatalog=[...catalog,quiz.game];
+  const en=typeof module==='undefined'?englishQuiz:require('./quiz-en.js');
+  const quizzes=[zh,en].map(edition=>makeQuiz({choices,FPS,flag},edition));
+  for(const quiz of quizzes) rules[quiz.game.id]=quiz;
+  const practiceCatalog=[...catalog,...quizzes.map(quiz=>quiz.game)];
   for(const game of catalog) tricks.register(game);
   const rounds=[3,5,9,catalog.length];
   function restoreRules(s) {
@@ -530,7 +530,7 @@ const Recess = (() => {
     });
     return changed?{...s,players}:null;
   }
-  return {SEATS,catalog,practiceCatalog,quizView:quiz.view,rounds,playlist,awards,ranks,addScores,create,step,stickKeys,motionView,random,DT,FPS,LEFT,RIGHT,ACTION,UP,DOWN,seatX,laneY,
+  return {SEATS,catalog,practiceCatalog,quizView:s=>rules[s.id].view(s),rounds,playlist,awards,ranks,addScores,create,step,stickKeys,motionView,random,DT,FPS,LEFT,RIGHT,ACTION,UP,DOWN,seatX,laneY,
     TRICK,TRICK_TICKS,RECHARGE_TICKS,PIE_RADIUS,restoreRules,canTrick:tricks.ready};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=Recess;
