@@ -117,7 +117,8 @@ test('room and peer votes bind to seat, run and question, preserving the first v
       {question:0,taps:[bits[correct]],run:run-1},
       {question:-1,taps:[bits[correct]]},{question:1,taps:[bits[correct]]},
       {question:'0',taps:[bits[correct]]},{question:0,held:bits[correct],pressed:bits[correct]},
-      {question:0,taps:[]},{question:0,taps:[3]},{question:0,taps:[bits[correct],null]},
+      {question:0,taps:[]},{question:0,taps:Array(1)},{question:0,taps:[3]},
+      {question:0,taps:[bits[correct],null]},
       {question:0,taps:Array(7).fill(bits[correct])},{question:0,taps:'4'}
     ]) send(1,fields);
     step(5);
@@ -197,6 +198,80 @@ test('all themes keep sole correct, all wrong and all timeouts sealed until reve
     step(192);
     publicBoard(board(1),'answer');
   }
+});
+
+test('a server quiz keeps the first answer through a rejoin before the next tick',()=>{
+  const {lobby,room,players,peer,send,step}=serverRound('quizZh');
+  const guest=players[1];
+  const {code,token}=guest.packets.find(m=>m.type==='welcome');
+  const answer=room.round.deck[0].correct;
+  const vote=(client,pick)=>send(client,'input',{run:room.run,question:0,taps:[bits[pick]]});
+  vote(guest,answer);
+  lobby.drop(guest);
+  const resumed=peer();
+  send(resumed,'resume',{code,token});
+  publicBoard(resumed.last.round,'answer');
+  assert.deepEqual(resumed.last.round.quiz.ready,[false,false,false,false]);
+  assert.deepEqual(resumed.last.round.players.map(p=>p.score),[0,0,0,0]);
+  vote(resumed,(answer+1)%3);
+  assert.equal(room.round.tick,0);
+  step(5);
+  assert.equal(room.round.players[1].pickAt,1);
+  assert.equal(room.round.players[1].pick,answer);
+  assert.deepEqual(resumed.last.round.quiz.ready,[false,true,false,false]);
+  assert.equal(room.assisted[1],false);
+});
+
+test('a server checkpoint on the last answer tick keeps first choices and their speed tie',()=>{
+  const {room,players,peer,send,step}=serverRound('quizFacts');
+  const answer=room.round.deck[0].correct;
+  step(479);
+  for(const client of players.slice(0,2))
+    send(client,'input',{run:room.run,question:0,taps:[bits[answer]]});
+  const saved=room.snapshot(),now=10000;
+  const lobby=new Lobby({now:()=>now}),restored=Room.restore(saved,now);
+  lobby.rooms.set(room.code,restored);
+  const clients=saved.slots.map(slot=>{
+    const client=peer();
+    lobby.message(client,{type:'resume',code:room.code,token:slot.token});
+    publicBoard(client.last.round,'answer');
+    assert.deepEqual(client.last.round.quiz.ready,[false,false,false,false]);
+    assert.equal(client.last.round.quiz.left,1);
+    return client;
+  });
+  for(const client of clients.slice(0,2)) lobby.message(client,
+    {type:'input',run:room.run,question:0,taps:[bits[(answer+1)%3]],pickAt:-1});
+  lobby.step();
+  const revealed=clients[0].last.round;
+  publicBoard(revealed,'reveal');
+  assert.deepEqual(revealed.quiz.reveal.picks,[answer,answer,null,null]);
+  assert.deepEqual(revealed.quiz.reveal.gains,[150,150,0,0]);
+  assert.deepEqual(restored.round.players.map(p=>p.pickAt),[480,480,null,null]);
+  for(let i=0;i<192;i++) lobby.step();
+  assert.equal(restored.round.index,1);
+  assert.deepEqual(restored.round.players.map(p=>p.pick),[null,null,null,null]);
+  assert.deepEqual(restored.round.players.map(p=>p.score),[150,150,0,0]);
+  publicBoard(clients[0].last.round,'answer');
+});
+
+test('a direct quiz keeps its first answers through channel replacement and immediate bot takeover',()=>{
+  const match=peerRound('quizEn');
+  for(let i=0;i<Sync.COUNTDOWN;i++) match.advance(i);
+  const answer=match.round.deck[0].correct;
+  const vote=(seat,pick)=>match.input(seat,{type:'input',run:match.run,question:0,taps:[bits[pick]]},0);
+  vote(1,answer);
+  vote(2,answer);
+  match.roster({links:['ready','pending',null,'ready'],peers:[1,2,null,4]});
+  match.roster({links:['ready','ready',null,'ready'],peers:[1,10,null,4]});
+  publicBoard(wire(match.board()).round,'answer');
+  assert.deepEqual(match.board().round.quiz.ready,[false,false,false,false]);
+  assert.equal(match.round.players[2].cpu,true);
+  vote(1,(answer+1)%3);
+  assert.equal(match.round.tick,0);
+  match.advance(0);
+  assert.deepEqual(match.round.players.map(p=>p.pick),[null,answer,answer,null]);
+  assert.deepEqual(match.round.players.map(p=>p.pickAt),[null,1,1,null]);
+  assert.deepEqual(match.board().round.quiz.ready,[false,true,true,false]);
 });
 
 test('server quiz checkpoints preserve the deck, applied locks, scores and both clocks',()=>{

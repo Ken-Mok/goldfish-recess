@@ -63,6 +63,18 @@ function schoolQuiz({choices,FPS,flag},{bank,intro='',...identity}) {
   function bot(s,p) {
     return flag(s.phase==='answer' && s.tick-s.phaseAt===p.answerAt?p.plan:0);
   }
+  function lock(p,bit,tick) {
+    p.pick=choices.indexOf(bit);p.pickAt=tick;
+  }
+  function vote(s,i,{question,taps}) {
+    const p=s.players[i];
+    if(s.phase!=='answer' || question!==s.index || p.pick!==null ||
+       !Array.isArray(taps) || !taps.length || taps.length>6) return;
+    for(const bit of taps) if(!choices.includes(bit)) return;
+    // Receipt commits the choice to this round. The next simulation tick
+    // owns its speed credit and any resulting reveal, even after a rejoin.
+    lock(p,taps[0],s.tick+1);
+  }
   function tick(s,inputs) {
     const elapsed=s.tick-s.phaseAt;
     for(const p of s.players) {
@@ -73,7 +85,7 @@ function schoolQuiz({choices,FPS,flag},{bank,intro='',...identity}) {
       p.previousHeld=held;
       if(s.phase!=='answer' || p.pick!==null) continue;
       const bit=presses.find(bit=>choices.includes(bit));
-      if(bit) {p.pick=choices.indexOf(bit);p.pickAt=s.tick;}
+      if(bit) lock(p,bit,s.tick);
     }
     if(s.phase==='answer') {
       if(elapsed===answerTicks || s.players.every(p=>p.pick!==null)) reveal(s,elapsed);
@@ -86,12 +98,12 @@ function schoolQuiz({choices,FPS,flag},{bank,intro='',...identity}) {
     const revealed=s.phase==='reveal';
     const board={id,prompt,options:options.slice(),phase:s.phase,index:s.index,count:questions,
       left:Math.max(0,(revealed?revealTicks:answerTicks)-(s.tick-s.phaseAt)),
-      ready:s.players.map(p=>p.pick!==null)};
+      ready:s.players.map(p=>p.pick!==null && p.pickAt<=s.tick)};
     if(revealed) board.reveal={correct,punchline,outcome:s.outcome,
       picks:s.players.map(p=>p.pick),gains:s.players.map(p=>p.gain),
       bonuses:s.players.map(p=>({...p.bonus})),streaks:s.players.map(p=>p.streak)};
     return board;
   }
-  return {game,init,bot,tick,view,takeover};
+  return {game,init,bot,tick,view,takeover,vote};
 }
 if(typeof module!=='undefined' && module.exports) module.exports=schoolQuiz;

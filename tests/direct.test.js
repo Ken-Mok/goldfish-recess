@@ -1071,6 +1071,45 @@ test('a hidden host starts paused and a guest missing the resume board can recov
   assert.ok(last().round.players[1].x>144);
 });
 
+test('a direct quiz keeps an accepted answer across a host pause and rejects stale epoch votes',()=>{
+  const {host,guest,views,tick}=directTabs('quizZh',{count:4});
+  tick(136);
+  const {round,run}=host.match;
+  const choices=[1,4,2],answer=round.deck[0].correct,other=(answer+1)%3;
+  const vote=bit=>({type:'input',run,question:0,taps:[bit]});
+  guest.input(vote(choices[answer]));
+  host.visibility(true);
+  const paused=views[1].at(-1);
+  assert.equal(paused.paused,true);
+  assert.deepEqual(Array.from(paused.round.quiz.ready),[false,false,false,false]);
+  assert.equal(paused.round.quiz.reveal,undefined);
+  assert.deepEqual(Array.from(paused.round.signals),[]);
+  host.receive(2,vote(choices[other]));
+  tick(30);
+  assert.equal(round.tick,0);
+  host.visibility(false);
+  host.receive(2,vote(choices[other])); // A delayed packet from the old epoch.
+  guest.input(vote(choices[other]));
+  host.input(vote(choices[answer]));
+  tick(1);
+  assert.deepEqual(round.players.map(p=>p.pick),[answer,answer,null,null]);
+  assert.deepEqual(round.players.map(p=>p.pickAt),[1,1,null,null]);
+  tick(479);
+  const revealed=views[1].at(-1).round.quiz.reveal;
+  assert.deepEqual(Array.from(revealed.picks),[answer,answer,null,null]);
+  assert.deepEqual(Array.from(revealed.gains),[150,150,0,0]);
+  tick(192);
+  assert.equal(round.index,1);
+  assert.deepEqual(round.players.map(p=>p.pick),[null,null,null,null]);
+  host.input({...vote(choices[answer]),question:1});
+  assert.equal(round.players[0].pickAt,round.tick+1);
+  host.update({...host.info,run:run+1});
+  tick(136);
+  host.receive(1,vote(choices[other]));
+  tick(1);
+  assert.deepEqual(host.match.round.players.map(p=>p.pick),[null,null,null,null]);
+});
+
 test('a missed pause cannot carry old or in-flight memory taps into the next tick',()=>{
   const {host,guest,views,commands,loseNextBoard,tick,wait}=directTabs('memory');
   const board=()=>views[1].at(-1).round;

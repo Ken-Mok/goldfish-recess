@@ -30,7 +30,9 @@ A server checkpoint retains the active round, both random streams and the room's
 
 In a direct room the browser host owns the running round, live data channels and any pending result. The coordinator checkpoint keeps the party and seat state. During a brief signaling gap, the same host can renew and submit its result. If the host simulation is lost, the remaining players replay the unfinished round and keep earlier stars. [Browser host](../src/direct.js) · [Guest-first coordinator recovery](../tests/regional.test.js#L122)
 
-Live server quiz saves keep the current deck, applied locks, streaks, clock and reveal, with the two private random streams. The replacement owner gives formerly connected players the usual 1.5-second simulation grace to rejoin. A quiz rejoin sends the current public phase with no replayed sound. Unsent votes still belong to a live connection and can be dropped with it. A direct host's private deck stays in that browser.
+Live server quiz saves keep the current deck, accepted locks, streaks, clock and reveal, with the two private random streams. Once the authority accepts a vote, the seat's private round state keeps the choice and assigns it to the next simulation tick. A checkpoint taken after receipt preserves it, and a brief direct host pause or seat replacement leaves it in the running round. Readiness and any reveal take effect at that tick. An unsent or unreceived tap still belongs to the connection and can be dropped. An older quiz checkpoint has the same choice and tick fields. A vote that had only reached a transient slot before an older checkpoint was never saved and cannot be recovered.
+
+The replacement owner gives formerly connected players the usual 1.5-second simulation grace to rejoin. A quiz rejoin sends the current public phase with no replayed sound. A direct host keeps its private round in that browser.
 
 ## Mixed workers and rollback
 
