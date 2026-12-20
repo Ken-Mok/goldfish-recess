@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const $=id=>document.getElementById(id);
-  const {SEATS,catalog,practiceCatalog,rounds}=Recess;
+  const {SEATS,practiceCatalog,roomCatalog,rounds}=Recess;
   const {names,uniforms}=Classmates;
   const icon=Icons.html;
   const root=$('arcade'), home=$('home'), shade=$('shade'), dialog=$('dialog'), match=$('match');
@@ -17,7 +17,11 @@
     for(const {el} of padKeys) el.classList.remove('held');
   }
   function controlChanged() {
-    if(!isInGame() || round.game.quiz) return;
+    if(!isInGame()) return;
+    if(round.game.quiz) {
+      if(net && stage==='play') net.quizControl(hub.scanQuiz());
+      return;
+    }
     const held=hub.held(round.game.steer);
     for(const {el,bit} of padKeys) el.classList.toggle('held',!!(held&bit));
     // A guest can turn or fire between two display frames. Send the edge
@@ -150,6 +154,10 @@
   }
   function panel(type,heading,content,{back='',start='',wide=false,over=false}={}) {
     stage=type;lastPaint=-1;scoreSpeech.reset();clearControls();
+    if(!over && round?.game.quiz && renderer) {
+      renderer.draw(null);
+      if(net) round=null;
+    }
     $('tools').hidden=home.hidden=true;
     match.hidden=!over; match.inert=over;
     shade.hidden=false;shade.classList.toggle('over-game',over);
@@ -232,7 +240,7 @@
   }
   function brief(previous) {
     const info=net?.room;
-    const id=info?info.game:series[turn],g=instructions((info?catalog:practiceCatalog).find(game=>game.id===id));
+    const id=info?info.game:series[turn],g=instructions((info?roomCatalog:practiceCatalog).find(game=>game.id===id));
     const heading=isPractice?'自由練習':'第 '+(turn+1)+' / '+(info?info.total:series.length)+' 關';
     const ready=info?.ready[net.seat];
     const readyCount=info?.ready.filter(Boolean).length;
@@ -299,7 +307,7 @@
     match.inert=false;match.hidden=false;
     const moveHint=g.keys&Recess.UP?(overlay?'360° 搖桿':'上下左右')+'　':g.keys&Recess.DOWN?g.moveLabel+'　':g.keys&Recess.LEFT?'左右 ＋ ':'';
     const hint=moveHint+'★ '+g.action+(g.prank?'　整 · '+g.prank.name:'');
-    const clock=g.quiz?'<div class="timer"><strong id="time">8 秒</strong></div>':g.bombs || g.sets?'<div class="timer '+(g.bombs?'bombs':'sets')+'"><span>'+(g.bombs?'炸彈':'組別')+'</span><strong id="time">'+(round.index+1)+'/'+(g.bombs||g.sets)+'</strong></div>':
+    const clock=g.quiz?'<div class="timer"><strong id="time">等緊</strong></div>':g.bombs || g.sets?'<div class="timer '+(g.bombs?'bombs':'sets')+'"><span>'+(g.bombs?'炸彈':'組別')+'</span><strong id="time">'+(round.index+1)+'/'+(g.bombs||g.sets)+'</strong></div>':
       '<div class="timer"><span>時間</span><strong id="time">'+Math.ceil(g.seconds)+'</strong></div>';
     const players=round.players.map((p,i)=>'<div class="score seat-'+i+(mySeat()===i?' mine':'')+'">'+avatar(i)+
       '<div><span id="tag-'+i+'">'+scoreTag(p)+'</span><strong id="score-'+i+'">0</strong></div></div>').join('');
@@ -319,13 +327,14 @@
     decorate(match);soundIcon();
     phoneGuide=overlay?Phone.attach(match,mySeat(),leftHand):null;
     phoneGuide?.(round);
-    renderer=g.quiz?quizBoard($('field'),$('time'),g):new Arena.Screen($('field'),round,settings.order,mySeat());
+    renderer=g.quiz?quizBoard($('field'),$('time'),g,mySeat()):new Arena.Screen($('field'),round,settings.order,mySeat());
     drawBoard();
     $('announcer').textContent=g.title+'。'+instructions(g).rule;
     if(!net) Sound.effect('count');
   }
   function drawBoard() {
-    renderer.draw(round.game.quiz?Recess.quizView(round):round);
+    const view=round.game.quiz?(net?round.quiz:RoundSync.frame(round,[],undefined,stage==='countdown').quiz):round;
+    renderer.draw(view);
   }
   function updateScoreSpeech(now) {
     const p=round.players[mySeat()];
@@ -339,7 +348,8 @@
     const beach=round.id==='shells' && ((round.tide && round.tick<=round.tide.crest) ||
       round.throws.some(ball=>ball.to===p.i));
     const ending=Number.isFinite(round.remaining) && round.remaining<=1.5;
-    scoreSpeech.update(p.score,now,p.incoming || lights || beach || ending || (chalk && round.phase!=='reveal'));
+    const phase=round.quiz?.phase??round.phase;
+    scoreSpeech.update(p.score,now,p.incoming || lights || beach || ending || (chalk && phase!=='reveal'));
   }
   function scoreTag(p) {
     return (p.i+1)+'P'+(mySeat()===p.i?' 你':p.cpu?' 電腦':'');
@@ -377,6 +387,10 @@
     for(const p of round.players) {
       const el=$('score-'+p.i);
       if(el.textContent!==String(p.score)) el.textContent=p.score;
+      if(round.game.quiz) {
+        const tag=$('tag-'+p.i),label=scoreTag(p);
+        if(tag.textContent!==label) tag.textContent=label;
+      }
       if(round.game.prank) prankStatus(p);
       if(round.id==='shells' && p.i===mySeat()) {
         const key=$('pads').querySelector('.seat-'+p.i+' .action-key');
@@ -532,7 +546,9 @@
       if(info.paused || old?.paused || (!reset && info.epoch!==old?.epoch)) {
         clearControls(true);scoreSpeech.reset(round.players[mySeat()].score);
       }
-      if(stage==='countdown' && info.stage==='play') hub.scan();
+      if(stage==='countdown' && info.stage==='play') {
+        if(round.game.quiz) clearControls(true);else hub.scan();
+      }
       stage=info.stage;
       for(const p of round.players) $('tag-'+p.i).textContent=scoreTag(p);
       $('count').hidden=stage==='play';
@@ -562,7 +578,8 @@
     $('count').textContent=text;
   }
   function networkFrame(state) {
-    round=state;round.game=catalog.find(g=>g.id===state.id);
+    if(state.quiz?.phase==='answer' && round?.quiz?.index!==state.quiz.index) clearControls(true);
+    round=state;round.game=roomCatalog.find(g=>g.id===state.id);
     dirty=true;
     const sounds=state.signals.filter(s=>s.seat===undefined || s.seat===net.seat);
     const shown=state.patterns?.[net.seat]?.[state.display];
@@ -570,7 +587,7 @@
   }
   function onlineResult(info) {
     const {scores,game,run,code,host,total}=info;
-    const g=catalog.find(entry=>entry.id===game);
+    const g=roomCatalog.find(entry=>entry.id===game);
     const end=turn===total-1;
     roundPrizes=Recess.awards(scores);
     const key=code+'.'+run;
@@ -593,16 +610,16 @@
     }
     const next=host===net.seat?button('next-room',end?'睇總成績':'下一關','primary','start'):'<p class="waiting">等房主繼續…</p>';
     panel('result','第 '+(turn+1)+' 關成績',
-      '<div class="intro-heading small">'+icon(g.icon)+'<h3>'+g.title+'</h3></div>'+standings(scores,false)+
+      '<div class="intro-heading small'+(g.quiz?' quiz-result-title':'')+'">'+icon(g.icon)+'<h3>'+g.title+'</h3></div>'+standings(scores,false)+
       '<div class="actions">'+next+'</div>',{back:'exit-room'});
   }
   function updateOnline(now) {
     if(net.direct) hostStatus(now);
     // Refresh a held direction after a countdown or a socket handoff.
     const held=hub.held(round.game.steer);
-    if(stage==='play') net.control({held,pressed:0,stick:hub.stick},now);
+    if(stage==='play' && !round.game.quiz) net.control({held,pressed:0,stick:hub.stick},now);
     if(dirty) {
-      renderer.draw(round);paintStatus();dirty=false;
+      drawBoard();paintStatus();dirty=false;
       const remote=net.mode==='server' || net.seat!==net.room.host;
       moveAt=remote && stage==='play' && !net.room.paused && round.game.steer?now+1000/Recess.FPS-1:Infinity;
     } else if(now>=moveAt) {
@@ -868,6 +885,7 @@
         // Preserve held directions but discard early taps before the first cue.
         if(round.game.quiz) clearControls(true);else hub.scan();
         stage='play';$('count').hidden=true;
+        if(round.game.quiz) drawBoard();
       } else if(n<=0) {
         if($('count').textContent!=='開始！') {
           $('count').textContent='開始！';Sound.effect('start');

@@ -29,6 +29,10 @@ The simulation decides when to switch lights, issue a wave warning or evaluate a
 
 In 黑板記憶王 the simulation keeps the four private patterns. The server or trusted direct host sends each seat only its current symbol in the sequence and the matching note. The other positions are blank, including when the player rejoins mid-prompt. A fresh board is silent. During entry, each row shows the number of taps accepted. The reveal includes all four rows and the scores. The host still has the full game in memory. Use server mode when the host should see only their own prompts.
 
+The three comedy quizzes are available as specified room games. The simulation prepares its deck from a private seed and publishes a blank countdown, followed by the current shuffled question, choices, clock, neutral locks and the last confirmed scores. Routine quiz boards run at 12 Hz. Phase changes and reveals use the reliable frame path. The host's renderer receives the same public quiz view as the guests. A sync or rejoin board carries no replayed cue.
+
+Quiz presses carry the current run and question index. The transport supplies the seat, and the simulation awards speed bonuses using its own ticks. Reveal carries the answer, joke, choices, gains, bonus breakdown and streaks. The next question clears those fields. The room server or trusted direct host owns the private simulation. The static question banks remain readable in every offline copy, so sealed displays and frames support normal play with trusted participants.
+
 The memory game keeps a bounded queue of button presses per seat. A slow browser or a relay can deliver several presses together, including two presses of the same key. Preserve their order until the game consumes them. The room builds this queue from validated individual messages and clears it on disconnect.
 
 ## Connection limits

@@ -106,7 +106,11 @@ def enter(page, left_hand, quiz):
         assert hand.get_attribute("aria-pressed") == "true"
     fits(page)
     click(page, "launch")
+    assert page.locator(".quiz-board").get_attribute("data-phase") == "countdown"
+    assert page.locator(".quiz-question").inner_text() == ""
     page.evaluate("advance(2310)")
+    assert page.locator(".quiz-board").get_attribute("data-phase") == "answer"
+    assert page.locator(".quiz-question").inner_text()
     if quiz == "quizEn":
         assert page.locator(".quiz-console").get_attribute("data-theme") == "airmail"
         assert page.locator(".quiz-question").get_attribute("lang") == "en"

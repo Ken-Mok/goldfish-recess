@@ -8,9 +8,23 @@ const RoundSync = (() => {
   const RECONNECT_TICKS=Game.FPS*1.5;
   const isMask=(n,keys)=>Number.isInteger(n) && n>=0 && n<=keys && !(n&~keys);
 
+  function quizFrame(round,signals,waiting) {
+    let quiz=null;
+    if(!waiting) {
+      // The offline view knows the source card ID for seeded checks. The
+      // renderer and wire only need its current position in the round.
+      const {id,...visible}=Game.quizView(round);
+      quiz=visible;
+    }
+    const cues=quiz?.reveal && signals.some(s=>s.type==='quiz-reveal')?
+      [{type:'quiz-reveal',outcome:quiz.reveal.outcome}]:[];
+    return {id:round.id,players:round.players.map(({i,cpu,score})=>({i,cpu,score})),quiz,signals:cues};
+  }
+
   // Broadcast only state used to draw the current frame. Keep future questions,
   // private votes, seeds and computer decisions with the simulation.
-  function frame(round,signals=[],seat) {
+  function frame(round,signals=[],seat,waiting=false) {
+    if(round.game.quiz) return quizFrame(round,signals,waiting);
     const {id,phase,time}=round;
     const shown=phase==='reveal';
     const {game,fieldVersion,rng,botRng,menu,targets,decoys,biteAt,phaseTick,lightPlan,nextWave,sequence,patterns,answer,players,objects,...view}=round;
@@ -85,7 +99,10 @@ const RoundSync = (() => {
     s.stage='countdown';
     s.countdown=COUNTDOWN;
     s.round=Game.create(id,{humans:SEATS,difficulty,seed});
-    for(const p of s.round.players) p.cpu=!s.slots[p.i]?.client;
+    for(const p of s.round.players) {
+      p.cpu=!s.slots[p.i]?.client;
+      if(p.cpu && s.round.game.quiz) Game.quizTakeover(s.round,p);
+    }
   }
   function syncPlayers(s) {
     for(const p of s.round.players) {
@@ -95,6 +112,7 @@ const RoundSync = (() => {
         if(s.stage==='play') s.assisted[p.i]=s.partyAssisted[p.i]=true;
         p.think=.28;
         if(s.round.id==='music') p.played=s.round.objects.filter(o=>o.at<s.round.time).length;
+        if(s.round.game.quiz) Game.quizTakeover(s.round,p);
       }
       p.cpu=cpu;
     }
@@ -102,9 +120,18 @@ const RoundSync = (() => {
   function resumeDue(s) {
     return s.stage==='play' && s.slots.some(slot=>slot?.resumeByTick===s.round.tick);
   }
+  const choice=bit=>bit===Game.LEFT || bit===Game.ACTION || bit===Game.RIGHT;
+  function vote(round,slot,i,{question,taps}) {
+    // The transport has already assigned i and checked the run. Accept the
+    // first physical edge for this question, then grade on the next host tick.
+    if(round.phase!=='answer' || question!==round.index || round.players[i].pick!==null ||
+       slot.vote || !Array.isArray(taps) || !taps.length || taps.length>6 || !taps.every(choice)) return;
+    slot.vote={question,bit:taps[0]};
+  }
   function input(s,i,message,now) {
     const slot=s.slots[i];
     if(!slot?.client || s.stage!=='play' || message?.type!=='input' || message.run!==s.run) return;
+    if(s.round.game.quiz) return vote(s.round,slot,i,message);
     const {keys,steer}=s.round.game;
     if(!isMask(message.held,keys) || !isMask(message.pressed,keys)) return;
     const {stick}=message;
@@ -141,8 +168,14 @@ const RoundSync = (() => {
     }
     if(s.stage!=='play') return;
     const state=s.round;
+    const quiz=state.game.quiz;
     const commands=s.slots.map(slot=>{
       if(!slot?.client) return null;
+      if(quiz) {
+        const pending=slot.vote;
+        slot.vote=null;
+        return pending?.question===state.index?{taps:[pending.bit]}:null;
+      }
       if(now-slot.lastInput>1400) {
         slot.held=0;slot.stick=slot.flick=null;
       }
@@ -160,7 +193,7 @@ const RoundSync = (() => {
     // Memory signals every accepted entry. Maths records an answer silently,
     // so compare the count before and after the step, including CPU answers.
     const {id,phase,index,display}=state;
-    const chalkboard=id==='memory' || id==='math';
+    const chalkboard=quiz || id==='memory' || id==='math';
     const answers=id==='math' && mathAnswers(state);
     Game.step(state,commands);
     s.pendingSounds.push(...state.signals);
@@ -206,7 +239,8 @@ const RoundSync = (() => {
       this.slots=this.slots.map(slot=>slot?.client?connectedSlot(slot.client):slot);
     }
     input(i,m,now) {input(this,i,m,now);}
-    board() {return {type:'board',run:this.run,countdown:this.countdown,round:frame(this.round)};}
+    board() {return {type:'board',run:this.run,countdown:this.countdown,
+      round:frame(this.round,[],undefined,this.stage==='countdown')};}
     advance(now) {
       if(resumeDue(this)) syncPlayers(this);
       const packet=advance(this,now);

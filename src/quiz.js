@@ -14,16 +14,20 @@ function schoolQuiz({choices,FPS,flag},{bank,intro='',...identity}) {
     }
     return items;
   }
+  function takeover(s,p) {
+    if(s.phase!=='answer' || p.pick!==null) return;
+    const top=[410,307,214][s.difficulty];
+    const planned=45+Math.floor(s.botRng()*(top-44));
+    p.answerAt=Math.max(planned,s.tick-s.phaseAt+1);
+    const offset=s.botRng()<[.35,.56,.75][s.difficulty]?0:1+Math.floor(s.botRng()*2);
+    p.plan=choices[(s.deck[s.index].correct+offset)%choices.length];
+  }
   function question(s) {
     s.phase='answer';s.phaseAt=s.tick;
-    const card=s.deck[s.index];
     for(const p of s.players) {
       p.pick=null;p.pickAt=null;p.gain=0;
-      if(!p.cpu) continue;
-      const top=[410,307,214][s.difficulty];
-      p.answerAt=45+Math.floor(s.botRng()*(top-44));
-      const offset=s.botRng()<[.35,.56,.75][s.difficulty]?0:1+Math.floor(s.botRng()*2);
-      p.plan=choices[(card.correct+offset)%choices.length];
+      delete p.bonus;
+      if(p.cpu) takeover(s,p);
     }
   }
   const init=s=>{
@@ -43,9 +47,14 @@ function schoolQuiz({choices,FPS,flag},{bank,intro='',...identity}) {
       right.length===0 && picks===s.players.length?'all-wrong':'mixed';
     s.signals.push({type:'quiz-reveal',outcome:s.outcome});
     for(const p of s.players) {
-      if(p.pick!==correct) {p.streak=0;continue;}
-      p.streak++;
-      p.gain=(100+(p.pickAt===fastest?50:0)+(p.streak%3===0?50:0))*(s.index===questions-1?2:1);
+      const hit=p.pick===correct;
+      p.streak=hit?p.streak+1:0;
+      const base=hit?100:0;
+      const speed=hit && p.pickAt===fastest?50:0;
+      const streak=p.streak && p.streak%3===0?50:0;
+      const multiplier=s.index===questions-1?2:1;
+      p.bonus={base,speed,streak,multiplier};
+      p.gain=(base+speed+streak)*multiplier;
       p.score+=p.gain;
     }
     s.skipped=(s.skipped||0)+answerTicks-elapsed;
@@ -78,9 +87,11 @@ function schoolQuiz({choices,FPS,flag},{bank,intro='',...identity}) {
     const board={id,prompt,options:options.slice(),phase:s.phase,index:s.index,count:questions,
       left:Math.max(0,(revealed?revealTicks:answerTicks)-(s.tick-s.phaseAt)),
       ready:s.players.map(p=>p.pick!==null)};
-    if(revealed) board.reveal={correct,punchline,outcome:s.outcome,picks:s.players.map(p=>p.pick),gains:s.players.map(p=>p.gain)};
+    if(revealed) board.reveal={correct,punchline,outcome:s.outcome,
+      picks:s.players.map(p=>p.pick),gains:s.players.map(p=>p.gain),
+      bonuses:s.players.map(p=>({...p.bonus})),streaks:s.players.map(p=>p.streak)};
     return board;
   }
-  return {game,init,bot,tick,view};
+  return {game,init,bot,tick,view,takeover};
 }
 if(typeof module!=='undefined' && module.exports) module.exports=schoolQuiz;
