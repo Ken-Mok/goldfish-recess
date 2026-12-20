@@ -13,10 +13,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      SOURCE_SHA: '227a653eddddcc597be62d0341d45c3827edafdd'
-      SOURCE_TREE: '5d09f0a370349de31152c51dc8e38e209824ed2d'
-      STANDALONE_SHA256: '8acb0d9c78911bb2d55674737df640dd7aa1cafdf5b55b5c353d83d4e18df3f6'
-      STANDALONE_BYTES: '939784'
+      SOURCE_SHA: '790778450f880ece9f6e1dd659e40debc26b5370'
+      SOURCE_TREE: '857e82c1e6a0e1080ae62455143f7de1bb2e625c'
+      STANDALONE_SHA256: '97604f0fc7a0cea0c494d60fa6edbee72d1449ee281cc51588a25cb08e5167f7'
+      STANDALONE_BYTES: '939752'
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
