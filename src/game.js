@@ -24,9 +24,11 @@ const Recess = (() => {
     {id:'balloons', title:'水珠射氣球', icon:'balloon', seconds:30,...yard.field(125,[16,116,368,195]),action:'發射',
       rule:'水池入面四圍走，撳實 ★ 向上射，紅氣球 1 分，金氣球 3 分。射中前面嘅人會推開佢。',
       tip:'搶閃電加快連射，三點水珠變散彈，兩款都維持 4 秒。'},
-    {id:'flight', title:'紙飛機穿雲', icon:'plane', seconds:29,...yard.field(129,[22,55,354,192]),
-      moveLabel:'自由飛行',action:'飛高',rule:'自由飛過白色光環加 2 分，金環淨係第一架飛機有 5 分！撳 ★ 向上飛一截。',
-      tip:'搶閃電加速 3 秒，放旋風將對手吹落去。'},
+    {id:'flight', title:'紙飛機穿雲', icon:'plane', seconds:29,...yard.field(129,[22,55,354,192],LEFT|RIGHT|DOWN),
+      glide:{lift:212,gravity:520,fallSpeed:64},slowTicks:2*FPS,puffTicks:36,
+      moveLabel:'左右移動、向下急降',action:'飛高',
+      rule:'左右移動，放手慢慢滑落，向下急降。每撳一下 ★ 飛高一截，撳實只會升一次。',
+      tip:'穿白環加 2 分，第一架穿金環加 5 分。搶閃電加速 3 秒！'},
     {id:'memory', title:'黑板記憶王', icon:'memory', seconds:0, keys:7,
       action:'星星', rule:'記住自己嗰格圖案。見到「到你喇」就照次序撳。',
       tip:'交卷先揭曉。每個啱加 1 分，全啱再加 2 分。'},
@@ -127,7 +129,7 @@ const Recess = (() => {
   const beach=typeof module==='undefined'?beachGame:require('./beach.js');
   const shells=beach({LEFT,RIGHT,UP,DOWN,ACTION,FPS,DT,clamp,score,aiDelay,steer});
   const playground=typeof module==='undefined'?playgroundGames:require('./playground.js');
-  const {buns,hurdles,flight}=playground({yard,aiDelay,score,ACTION,DT});
+  const {buns,hurdles,flight}=playground({yard,aiDelay,score,steer,DOWN,ACTION,DT});
   // Budget whole ticks for four complete races. A late green never gets
   // cut short by the end of the round.
   function racePlan(s) {
@@ -509,7 +511,7 @@ const Recess = (() => {
     if(!s.game.steer) return null;
     let changed=false;
     const players=s.players.map(p=>{
-      if(p.hurt || p.wash || (!p.dir && !p.dy)) return p;
+      if(p.hurt || p.wash || (!p.dir && !p.dy && !s.game.glide)) return p;
       const velocity=[p.dir*100,(p.dy||0)*100];
       const direction=stickKeys(velocity);
       if(p.i===seat && (held&s.game.steer)!==direction) return p;

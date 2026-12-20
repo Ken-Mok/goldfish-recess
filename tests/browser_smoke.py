@@ -299,6 +299,40 @@ def beach_controls(browser):
     print("Beach keyboard, vertical gamepad axis, diagonal touch, pickup and throw")
 
 
+def flight_controls(browser):
+    page, errors = make_page(browser, "index.html", 1152, 768)
+    page.evaluate("""() => {
+        const draw=Arena.Screen.prototype.draw;
+        Arena.Screen.prototype.draw=function(s){window.board=s;return draw.call(this,s)};
+    }""")
+    click(page, "party")
+    click(page, "humans", '[data-value="4"]')
+    click(page, "practice")
+    click(page, "choose", '[data-id="flight"]')
+    assert "↑" not in page.locator(".panel-brief").inner_text()
+    click(page, "launch")
+    page.evaluate("advance(2300)")
+    fits(page)
+    assert page.locator('[data-bit="8"]').count() == 0
+    assert page.locator('[data-bit="16"]').count() == 4
+    page.locator('.seat-0 [data-bit="16"]').hover()
+    page.mouse.down()
+    page.keyboard.down("u")
+    page.keyboard.down("ArrowUp")
+    page.keyboard.down("h")
+    page.evaluate("advance(100)")
+    assert page.evaluate("""() => {
+        const [a,b,c,d] = board.players;
+        return a.dy === 1 && b.vy < 0 && c.vy > 0 && d.dir === 1;
+    }""")
+    page.mouse.up()
+    page.evaluate("advance(100)")
+    assert page.evaluate("board.players[0].dy === 0")
+    assert not errors, errors
+    page.context.close()
+    print("Four pilots can dive, flap and fly forward independently. Up has no effect.")
+
+
 def sealed_choices(browser):
     results=[]
     for key in ["a","d"]:
@@ -433,6 +467,7 @@ if __name__=="__main__":
             run_tricks(browser)
             prank_controls(browser)
             beach_controls(browser)
+            flight_controls(browser)
             sealed_choices(browser)
         finally:
             browser.close()

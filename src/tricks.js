@@ -7,7 +7,7 @@ function schoolTricks(rules) {
     lights:['蕉皮','踩中會跑慢一陣。'],
     hurdles:['滾波','中招會絆一絆，跳起都避到。'],
     balloons:['塞喉','水槍會停射一陣，仲可以行。'],
-    flight:['旋風','吹低紙飛機，可以即刻飛返高。'],
+    flight:['番薯','食咗會放屁，左右移動同急降慢一半，維持 2 秒。'],
     memory:['墨汁','答錯少 1 分，全啱就冇事。'],
     math:['粉筆','唔夠快交卷，答啱都只得 1 分。'],
     treasure:['震箱','優先打斷開緊箱嘅對手。'],
@@ -52,9 +52,7 @@ function schoolTricks(rules) {
         if(p.order.length<5) p.order.push(ACTION);
         p.hitUntil=s.tick+54;
         break;
-      case 'flight':
-        p.y=Math.min(s.game.bounds[3],p.y+8);p.vy=185;p.cd=0;p.hitUntil=s.tick+24;
-        break;
+      case 'flight':p.hitUntil=s.tick+s.game.slowTicks;break;
       case 'treasure':p.hurt=.47;p.hitUntil=s.tick+28;break;
       case 'memory': case 'math':
         p.markedBy=attack.from;p.hitUntil=s.tick+Math.ceil(s.left/DT);

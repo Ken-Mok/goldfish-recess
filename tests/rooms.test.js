@@ -95,6 +95,28 @@ test('only ready seats launch and the server applies each tap to its sender exac
   assert.equal(room.round.players[1].score,1);
 });
 
+test('a shared sky rejects upward steering and transmits dives and individual flaps',()=>{
+  const {host,players,room,send,start,launch,tick}=group();
+  const {UP,DOWN,LEFT,RIGHT,ACTION}=Game;
+  start('flight');launch();
+  const [a,b,c,d]=room.round.players;
+  const y=a.y;
+  send(host,'input',{held:UP|ACTION,pressed:UP|ACTION});
+  send(players[1],'input',{held:RIGHT,pressed:ACTION,stick:[60,-80]});
+  send(players[2],'input',{held:LEFT|DOWN,pressed:0,stick:[-60,80]});
+  send(players[3],'input',{held:RIGHT|ACTION,pressed:ACTION,stick:[70,0]});
+  tick(6);
+  assert.ok(a.y>y && a.y===b.y && !b.dir);
+  assert.equal(c.dy,.8);
+  assert.ok(d.dir===.7 && d.vy<0);
+  tick(30);
+  assert.ok(d.vy>0,'holding does not repeat the climb');
+  send(players[3],'input',{held:0,pressed:0});
+  send(players[3],'input',{held:ACTION,pressed:ACTION});
+  tick(2);
+  for(const client of players) assert.ok(client.frame.players[3].vy<0);
+});
+
 test('the beach accepts diagonal input per seat and reveals tides only at the warning',()=>{
   const {host,room,tick,start,launch,send,players}=group();
   start('shells');launch();tick(4);

@@ -90,6 +90,7 @@ def party(browser, url, server=False):
         assert title not in games
         games.add(title)
         steer=host.evaluate("playing.steer")
+        flight=title=="紙飛機穿雲"
         if title=="紅綠燈衝刺":
             host.wait_for_function("() => playing.phase==='green'")
         for i,page in enumerate(pages):
@@ -103,16 +104,16 @@ def party(browser, url, server=False):
                 assert page.locator(".key-name").count()==0
                 fingers=[point(page,4,2)]
                 if steer:
-                    assert page.locator('.stick.free').count()==1
+                    assert page.locator('.stick.dive' if flight else '.stick.free').count()==1
                     x,y=page.evaluate("i=>playing.positions[i]",i)
-                    fingers.append(stick_point(page,0,.8 if x<192 else -.8,.6 if y<132 else -.6))
+                    fingers.append(stick_point(page,0,.8 if x<192 else -.8,.6 if flight or y<132 else -.6))
                 else:
                     fingers.append(point(page,1))
                 gesture(touches[i],"Start",*fingers)
             else:
                 if steer:
                     x,y=page.evaluate("i=>playing.positions[i]",i)
-                    axes=("d" if x<192 else "a", "s" if y<132 else "w")
+                    axes=("d" if x<192 else "a", "s" if flight or y<132 else "w")
                     for key in axes:
                         page.keyboard.down(key)
                 else:

@@ -2,8 +2,8 @@
 // Never integrate pickups or consume a random draw while predicting movement.
 function schoolYard({LEFT,RIGHT,UP,DOWN,ACTION,DT,clamp}) {
   const axes=LEFT|RIGHT|UP|DOWN;
-  function field(speed,bounds=[17,78,367,199]) {
-    return {keys:axes|ACTION,steer:axes,moveLabel:'上下左右走',bounds,speed};
+  function field(speed,bounds=[17,78,367,199],steer=axes) {
+    return {keys:steer|ACTION,steer,moveLabel:'上下左右走',bounds,speed};
   }
   function place(p,x,y) {
     Object.assign(p,{x,y,goal:x,goalY:y,dir:0,dy:0,speed:0,vy:0});
@@ -15,10 +15,14 @@ function schoolYard({LEFT,RIGHT,UP,DOWN,ACTION,DT,clamp}) {
     return [dx/m,dy/m];
   }
   function walk(p,held,stick,s) {
-    const [left,top,right,bottom]=s.game.bounds;
-    [p.dir,p.dy]=direction(held,stick);
+    const {bounds:[left,top,right,bottom],glide}=s.game;
+    [p.dir,p.dy]=direction(held&s.game.steer,stick);
+    // A plane can only gain height from a flap, even on a diagonal stick.
+    if(!(s.game.steer&UP) && p.dy<0) p.dy=0;
     if(p.dir) p.lastDir=p.dir;
     const rate=p.pace??s.game.speed;
+    // Gravity acts on lift alone. A dive adds speed for this step only.
+    if(glide) p.vy=Math.min(glide.fallSpeed,p.vy+glide.gravity*DT);
     let x=clamp(p.x+(p.dir*rate+p.speed)*DT,left,right);
     let y=clamp(p.y+(p.dy*rate+p.vy)*DT,top,bottom);
     // Slide along the edge of the pier, including on a diagonal at a corner.
@@ -34,9 +38,14 @@ function schoolYard({LEFT,RIGHT,UP,DOWN,ACTION,DT,clamp}) {
       p.x=clamp(o.x+16*(d?(p.x-o.x)/d:1),left,right);
       p.y=clamp(o.y+16*(d?(p.y-o.y)/d:0),top,bottom);
     }
-    p.speed*=.87;p.vy*=.87;
+    p.speed*=.87;
     if(Math.abs(p.speed)<1) p.speed=0;
-    if(Math.abs(p.vy)<1) p.vy=0;
+    if(glide) {
+      if(y===top || y===bottom) p.vy=0;
+    } else {
+      p.vy*=.87;
+      if(Math.abs(p.vy)<1) p.vy=0;
+    }
   }
   function move(s,p,c,pace=s.game.speed) {
     p.pace=pace*(p.cpu && !s.game.equalSpeed?[.65,.78,.92][s.difficulty]:1);

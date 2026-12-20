@@ -66,8 +66,9 @@ function playerPolicy(Game) {
       case 'flight': {
         const ring=s.objects.find(o=>o.x>=p.x-6 && o.x<=383 && !o.passes?.[0]);
         if(ring) {
-          held=walk({x:ring.gold?185:128,y:ring.y});
-          if(ring.y<p.y-53 && !p.cd) fire(A);
+          held=move((ring.gold?185:128)-p.x);
+          if(ring.y-p.y>24 && p.vy>=0) held|=D;
+          if(p.y+p.vy*.16>ring.y+36) fire(A,.17);
         } else held=move(96-p.x);
         break;
       }

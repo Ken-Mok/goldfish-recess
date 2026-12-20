@@ -17,11 +17,13 @@ function prankArt({stamp,beachBall,dark,pale,gold}) {
         bubblePlug(p,x,y);
         break;
       case 'flight':
-        for(const d of [-4,0,4]) {
-          const a=x+Math.round(Math.sin(t*15+d)*2);
-          p.path([a-7,y+d,a+4,y+d,a+6,y+d-2],ink,3);
-          p.path([a-6,y+d+1,a+5,y+d+1,a+7,y+d-1],d?'#2aadd5':paper);
-        }
+        // Purple skin, a split golden centre and a curl of steam.
+        p.poly([x-8,y+4,x-6,y-2,x+1,y-6,x+8,y-5,x+6,y+2,x,y+6,x-6,y+6],ink);
+        p.poly([x-6,y+4,x-5,y-1,x+2,y-5,x+6,y-4,x+4,y+2,x-1,y+5], '#a63761');
+        p.path([x-4,y+1,x,y-2,x+4,y-3],gold,3);
+        p.path([x-4,y+1,x,y-2,x+3,y-3],cream);
+        p.dot(x-2,y+3,'#ff92a1',2);
+        p.path([x-4,y-3,x-5,y-5,x-4+Math.sin(12*t),y-7],paper,2);
         break;
       case 'memory':
         for(let i=0;i<5;i++) p.oval(x+6*Math.cos(i*5),y+6*Math.sin(i*5),2,2,'#4f2682');
@@ -69,6 +71,13 @@ function prankArt({stamp,beachBall,dark,pale,gold}) {
       if(!inc && react && q.reaction!=='hit') {
         shield(p,x,y,'#23d595');
         star(p,x+7,y-5,4,gold,null);
+        continue;
+      }
+      // The pilot and green clouds show the hit. Keep this space for a timer.
+      if(s.id==='flight' && hit) {
+        p.text('慢',x,y-2,12,'#d6ff79','center',2);
+        p.rect(x-9,y+5,18,4,ink);
+        p.rect(x-8,y+6,16*(q.hitUntil-s.tick)/s.game.slowTicks,2,'#b2f858');
         continue;
       }
       if(inc) {

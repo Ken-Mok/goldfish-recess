@@ -11,7 +11,7 @@ The eleven redesigned contests use the same space for every seat. The beach alre
 | 紅綠燈衝刺 | Take one last coin on yellow or stop. | Yellow accepts steering and sprinting. Crossing into red costs three points once. A new movement or sprint can cost three more. |
 | 校運會跳欄 | Head for a starred gap or jump over the barrier. | One player takes the gap bonus. Others can still jump or use the same gap. A jump can also clear a rolling ball. |
 | 水珠射氣球 | Move in front of a shooter or detour to a power-up. | A shot that pushes a player cannot pop a balloon too. The personal label stays below the gun. |
-| 紙飛機穿雲 | Fly ahead for gold or approach a white ring more slowly. | A white ring can pay four times. A gold ring and a lightning bolt each have one winner. |
+| 紙飛機穿雲 | Time a tap to climb through a ring or dive for a lightning bolt. | Holding ★ lifts once. Releasing down ends the dive. A sweet potato slows steering for two seconds while climbs and gravity stay unchanged. Each plane can score at a white ring. Gold and lightning each have one winner. |
 | 黑板記憶王 | Remember the symbols in your own colour. | Two seats match in at most one position per set. Answers and scores stay hidden during entry. |
 | 心算鬥大細 | Solve the sums before chalk lands or spend a tap blocking. | A seat commits once. A correct answer during the chalk effect still earns one point. |
 | 小息節拍隊 | Wait for the symbol to enter the white circle. | A near hit earns one and a perfect hit earns two. A trick can suppress the extra point. |
@@ -26,7 +26,7 @@ The eleven redesigned contests use the same space for every seat. The beach alre
 
 - [The scripted player](../tests/player.js) makes a decision every 100 ms using positions, prompts, warning signs and other visible cues. It competes against three Normal classmates on the same seeds as four simpler strategies. A tie for first counts as first. Run `node tests/player.js 16` for 1,200 rounds.
 - [The browser playthrough](../tests/playthrough.py) sends keyboard events and scores in each practice game. [The phone checks](../tests/touch_play.py) use independent contacts, hand swapping, rotation, rapid reversals and the shot meter. [Shared fields](../tests/shared_yard.py) checks personal markers in a crowd, at edges and across viewport changes.
-- [The room checks](../tests/online_moves.py) compare a ball throw, a tide, a yellow run, a red penalty and four independent memory patterns. [The party check](../tests/online_party.py) follows four seats through a real-time shuffled party. Each screen must see all four seats move diagonally on every movement board and report the same points and cumulative awards.
+- [The room checks](../tests/online_moves.py) compare a sweet potato hit and block, a ball throw, a tide, a yellow run, a red penalty and four independent memory patterns. [The party check](../tests/online_party.py) follows four seats through a real-time shuffled party. Each screen must see all four seats move diagonally on every movement board and report the same points and cumulative awards.
 - [Room QR and sound](../tests/room_qr.py) checks QR decoding and measures Web Audio output through mute and recovery.
 
 ## Seeded playthrough results
@@ -49,6 +49,8 @@ These are application payloads from two shuffled parties with brief scripted inp
 Both room modes also passed short matches on the public site. Separate matches with one WebKit player and three Chromium players checked each engine as host. After a host left, the next player hosted the unfinished round and the guests kept their seats.
 
 ## Changes prompted by testing
+
+Pilots could collect low rings by sitting at the bottom. Ring and lightning centres now stay more than a pickup radius from both edges. The starting positions keep all four gliding pilots visible at the bottom. In 16 seeded rounds the pilot following visible cues averaged 40.5 points. Idling, holding ★ or tapping it every 100 ms earned zero in those rounds. A fixed-step check compares two pilots for 120 ticks after a sweet potato lands. Their climbs match while steering and dive input have half the effect for the target.
 
 One boat could initially capture almost every current by camping upstream. Currents now form across the river with a visible ripple. Boats that reach a ripple early can stop and wait for it. The first version of the shared sky sent the computer pilots to the same forward position for every gold ring. The pilots now vary their approach and accuracy by difficulty.
 

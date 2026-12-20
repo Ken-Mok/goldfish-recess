@@ -90,6 +90,11 @@ const Sound = (() => {
         case 'bonus': tone(84,.13,0,.08);tone(88,.15,.07,.07);break;
         case 'jump': case 'bubble': tone(62,.18,0,.12,'triangle',18);break;
         case 'flap': case 'water': tone(65,.1,0,.07,'triangle',7);break;
+        case 'puff':
+          tone(50,.19,0,.095,'sawtooth',-14);
+          tone(44,.15,.045,.12,'triangle',-7);
+          tone(55,.085,.135,.065,'square',-16);
+          break;
         case 'toss': tone(62,.16,0,.11,'triangle',12);break;
         case 'splash': tone(83,.16,0,.10,'triangle',-14);tone(74,.13,.07,.08,'triangle',-8);break;
         case 'warning': tone(82,.09);tone(82,.09,.13);break;

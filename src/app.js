@@ -198,9 +198,12 @@
   }
   function keyGuide(humans=SEATS,mask=7|Recess.TRICK) {
     if(touch.matches) return '';
-    if(mask&Recess.UP) return '<div class="key-list four-way'+(mask&Recess.TRICK?' moving-pranks':'')+'">'+Controls.labels.slice(0,humans).map((keys,i)=>
-      '<div><b>'+((net?net.seat:i)+1)+'P</b><span><kbd>'+[2,0,3,1].map(n=>keys[n]).join(' ')+'</kbd> 移動</span><span><kbd>'+keys[4]+'</kbd> ★</span>'+(mask&Recess.TRICK?'<span><kbd>'+keys[5]+'</kbd> 整</span>':'')+'</div>').join('')+'</div>';
     const bits=Controls.layout(mask);
+    if(mask&Recess.DOWN) {
+      const movement=[2,0,3,1].filter(n=>bits[n]&mask);
+      return '<div class="key-list four-way'+(mask&Recess.TRICK?' moving-pranks':'')+'">'+Controls.labels.slice(0,humans).map((keys,i)=>
+        '<div><b>'+((net?net.seat:i)+1)+'P</b><span><kbd>'+movement.map(n=>keys[n]).join(' ')+'</kbd> 移動</span><span><kbd>'+keys[4]+'</kbd> ★</span>'+(mask&Recess.TRICK?'<span><kbd>'+keys[5]+'</kbd> 整</span>':'')+'</div>').join('')+'</div>';
+    }
     return '<div class="key-list'+(mask&Recess.TRICK?' with-prank':'')+'">'+Controls.labels.slice(0,humans).map((keys,i)=>
       '<div><b>'+((net?net.seat:i)+1)+'P</b> '+bits.map((bit,n)=>'<span '+(mask&bit?'':'class="unused"')+'><kbd>'+keys[n]+'</kbd> '+['左','右','★','整'][n]+'</span>').join('')+'</div>').join('')+'</div>';
   }
@@ -245,7 +248,7 @@
       ready||help.hint?'disabled':''):button('launch','準備好','primary','start');
     const keys=[];
     if(g.keys&Recess.LEFT) keys.push(touch.matches && g.steer?
-      (g.keys&Recess.UP?'360° 搖桿移動':'搖桿左右移動'):g.moveLabel||'左右移動');
+      (g.keys&Recess.UP?'360° 搖桿移動':'搖桿'+g.moveLabel):g.moveLabel||'左右移動');
     if(['music','math','memory'].includes(id)) keys[0]='左、右揀選';
     if(g.keys&Recess.ACTION) keys.push('★ '+g.action);
     panel('brief',heading,'<div class="intro-heading">'+icon(g.icon)+'<h3>'+g.title+'</h3></div>'+
@@ -253,8 +256,9 @@
       (personalPad()?Phone.preference(g,leftHand):'<div class="instructions">'+keys.join('　·　')+'</div>')+keyGuide(padCount(),g.keys)+
       (info?'<p class="ready-line" role="status">'+(info.rematch?'房主斷咗線，今關重玩，保留之前嘅星星。<br>':'')+
         '<span>'+status+'</span></p>':
-      touch.matches?'<p class="subtle">'+(settings.humans>1?'用返自己顏色嘅手掣。':g.steer?'輕推慢行，推盡全速，放手就停。':'金黃色「你」就係自己。')+'</p>':
-      settings.humans===1?'<p class="subtle">單人亦可以用 '+(g.keys&Recess.UP?'方向鍵同空白鍵':g.keys&Recess.LEFT?'← → 同空白鍵':'空白鍵')+(g.prank?(g.keys&Recess.UP?'，E 整蠱／擋招':'，↓ 整蠱／擋招'):'')+'</p>':'')+
+      touch.matches?'<p class="subtle">'+(settings.humans>1?'用返自己顏色嘅手掣。':g.glide?'向上推唔會升，想再飛高就再撳。':
+        g.steer?'輕推慢行，推盡全速，放手就停。':'金黃色「你」就係自己。')+'</p>':
+      settings.humans===1?'<p class="subtle">單人亦可以用 '+(g.keys&Recess.UP?'方向鍵同空白鍵':g.keys&Recess.DOWN?'← ↓ → 同空白鍵':'← → 同空白鍵')+(g.prank?(g.keys&Recess.DOWN?'，E 整蠱／擋招':'，↓ 整蠱／擋招'):'')+'</p>':'')+
       '<div class="actions">'+cta+'</div>',
       {back:net?'exit-room':'return-brief',start:help?.actions?'.actions button:enabled':''});
   }
@@ -264,8 +268,8 @@
     const analog=touch.matches && g.steer;
     const answers=personalPad() && Phone.answers(g);
     const free=g.steer&Recess.UP;
-    const stick=analog?'<button type="button" class="stick'+(free?' free':' axis')+'" data-seat="'+source+
-      '" aria-label="'+(i+1)+'P '+(free?'360 度搖桿':'左右搖桿')+'"><span class="stick-guide" aria-hidden="true"></span>'+
+    const stick=analog?'<button type="button" class="stick'+(free?' free':' dive')+'" data-seat="'+source+
+      '" aria-label="'+(i+1)+'P '+(free?'360 度搖桿':'搖桿左右移動、向下急降')+'"><span class="stick-guide" aria-hidden="true"></span>'+
       '<span class="stick-arm"><span class="stick-cap"></span></span></button>':'';
     const layout=answers?[Recess.LEFT,Recess.ACTION,Recess.RIGHT,Recess.TRICK]:Controls.layout(g.keys);
     const controls=layout.map((bit,j)=>{
@@ -291,7 +295,7 @@
     elapsed=0;carry=0;clearControls();stage='countdown';
     shade.hidden=home.hidden=$('tools').hidden=true;
     match.inert=false;match.hidden=false;
-    const moveHint=g.keys&Recess.UP?(touch.matches?'360° 搖桿':'上下左右')+'　':g.keys&Recess.LEFT?'左右 ＋ ':'';
+    const moveHint=g.keys&Recess.UP?(touch.matches?'360° 搖桿':'上下左右')+'　':g.keys&Recess.DOWN?g.moveLabel+'　':g.keys&Recess.LEFT?'左右 ＋ ':'';
     const hint=moveHint+'★ '+g.action+(g.prank?'　整 · '+g.prank.name:'');
     const clock=g.bombs || g.sets?'<div class="timer '+(g.bombs?'bombs':'sets')+'"><span>'+(g.bombs?'炸彈':'組別')+'</span><strong id="time">'+(round.index+1)+'/'+(g.bombs||g.sets)+'</strong></div>':
       '<div class="timer"><span>時間</span><strong id="time">'+Math.ceil(g.seconds)+'</strong></div>';
@@ -304,7 +308,7 @@
       '<div class="screen"><div class="score-strip">'+players+clock+'</div>'+
       '<div class="field"><canvas id="field" width="384" height="216" role="img" aria-label="'+g.title+'遊戲畫面"></canvas><div id="count" role="status">3</div></div>'+
       (guide?Phone.markup(g):'')+'</div>'+
-      '<div class="playbar'+(touch.matches?' overlay':g.keys&Recess.UP?' beach-bar':'')+'">'+
+      '<div class="playbar'+(touch.matches?' overlay':g.keys&Recess.DOWN?' beach-bar':'')+'">'+
       (guide?'':'<div class="play-hint">'+hint+'</div>')+'<div id="pads" class="pads pads-'+padCount()+'">'+
       (net?pad(net.seat,g):round.players.filter(p=>!p.cpu).map(p=>pad(p.i,g)).join(''))+'</div></div></div>';
     // Cache only the keys that can be highlighted. Shared sealed answers
@@ -740,7 +744,7 @@
     if(el) {
       e.preventDefault();
       for(const active of contacts.values()) if(active.el===el) return;
-      const contact={el,seat:Number(el.dataset.seat),stick:new Controls.Stick(el.getBoundingClientRect(),round.game.steer&Recess.UP)};
+      const contact={el,seat:Number(el.dataset.seat),stick:new Controls.Stick(el.getBoundingClientRect(),round.game.steer)};
       el.setPointerCapture(e.pointerId);
       contacts.set(id,contact);
       return moveStick(contact,e);
@@ -753,7 +757,7 @@
     if(slideKeys && (!btn || (slideKeys&key))) {
       const left=pad.querySelector('[data-bit="1"]');
       const right=pad.querySelector('[data-bit="2"]');
-      slide=new Controls.Slide(left.getBoundingClientRect(),right.getBoundingClientRect(),slideKeys&Recess.UP);
+      slide=new Controls.Slide(left.getBoundingClientRect(),right.getBoundingClientRect(),slideKeys);
       if(!btn && !slide.contains(e.clientX,e.clientY)) return;
       seat=Number(left.dataset.seat);
       value=slide.move(e.clientX,e.clientY);

@@ -507,6 +507,22 @@ const Arena = (() => {
     const cloud=paint(120,55,p=>Scenery.cloud(p,4,42,102,rng));
     return {base,cloud};
   }
+  function puff(p,x,y,t) {
+    // One expanding puff per sound. Drift up at the left edge of the field.
+    const cx=Math.max(14,x-20-40*t),cy=y-4-(x<64?35:13)*t;
+    const r=3+7*Math.sin(t*2.3);
+    p.g.globalAlpha=Math.min(1,(1-t)*3);
+    for(const [pad,color] of [[1,'#22684d'],[0,'#b3f360']]) {
+      p.oval(cx-r*.54,cy,r*.74+pad,r*.75+pad,color);
+      p.oval(cx,cy-r*.44,r*.73+pad,r*.63+pad,color);
+      p.oval(cx+r*.55,cy+r*.1,r*.66+pad,r*.64+pad,color);
+    }
+    p.oval(cx,cy+r*.38,r*.82,r*.35,'#80cf43');
+    p.oval(cx-r*.45,cy-r*.45,r*.32,r*.18,'#efffc0');
+    p.oval(cx+r*1.45,cy+5,2,2,'#a5ed55');
+    if(t>.15 && t<.85) p.text('噗',cx,cy-1,12,ink);
+    p.g.globalAlpha=1;
+  }
   function drawFlight(p,s,order,art) {
     p.g.globalAlpha=.64;
     for(let i=0;i<8;i++) {
@@ -539,7 +555,19 @@ const Arena = (() => {
         p.rect(x-14-n,y-3+i*4,n,2,fast?gold:pale[q.i]);
       }
       if(fast) {shine(p,x-26,y-6,4,gold);shine(p,x-42,y+3,3,paper);}
-      Classmates.draw(p,order[q.i],x-3,y+2,.30,q.hitUntil>s.tick?'ouch':'idle');
+      const slow=q.hitUntil-s.tick;
+      if(slow>0) {
+        const period=s.game.puffTicks;
+        // The belly fills before the first sound, then refills between puffs.
+        const delay=s.game.slowTicks%period,elapsed=s.game.slowTicks-slow;
+        const swell=elapsed<delay?elapsed/delay:((elapsed-delay)%period)/period;
+        if(elapsed>=delay) puff(p,x,y,swell);
+        const belly=5+4*swell;
+        Classmates.draw(p,order[q.i],x-3,y-4-belly*.4,.38,'ouch');
+        p.oval(x,y-9,belly+1,belly,ink);
+        p.oval(x,y-9,belly,belly-1,colors[q.i]);
+        p.oval(x+2,y-11,2,1,pale[q.i]);
+      } else Classmates.draw(p,order[q.i],x-3,y+2,.30,'idle');
       p.poly([x-19,y-4,x+22,y-6,x-2,y+12,x-7,y+5],ink);
       p.poly([x-15,y-3,x+17,y-5,x-2,y+9,x-6,y+4],colors[q.i]);
       p.poly([x-14,y-2,x+16,y-4,x-6,y+3],me?gold:paper);

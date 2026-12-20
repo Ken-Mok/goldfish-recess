@@ -2,6 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {Hub,Slide,Stick}=require('../src/input.js');
 const {create,step,LEFT,RIGHT,UP,DOWN,ACTION}=require('../src/game.js');
+const axes=LEFT|RIGHT|UP|DOWN;
 
 test('a quick reversal moves on the very next step while the second thumb fires',()=>{
   for(const id of ['shells','buns','balloons']) {
@@ -28,7 +29,7 @@ test('a quick reversal moves on the very next step while the second thumb fires'
 
 test('minor thumb movement at a diagonal or left-right boundary does not change lanes or add strokes',()=>{
   const left={left:0,top:0,bottom:120},right={right:180};
-  const pad=new Slide(left,right,true);
+  const pad=new Slide(left,right,axes);
   assert.deepEqual([35,37,35,55,87,85,62].map(y=>pad.move(30,y)),[
     LEFT|UP,LEFT|UP,LEFT|UP,LEFT,LEFT|DOWN,LEFT|DOWN,LEFT
   ]);
@@ -36,7 +37,7 @@ test('minor thumb movement at a diagonal or left-right boundary does not change 
     RIGHT|UP,RIGHT|UP,UP,LEFT|UP,LEFT|UP,UP
   ]);
   assert.equal(pad.move(90,60),0);
-  const oars=new Slide(left,right,false);
+  const oars=new Slide(left,right,LEFT|RIGHT);
   assert.deepEqual([45,89,91,89,112,91,89,56].map(x=>oars.move(x,55)),[
     LEFT,LEFT,LEFT,LEFT,RIGHT,RIGHT,RIGHT,LEFT
   ]);
@@ -92,7 +93,7 @@ test('a shallow analog angle and pressure are preserved without a diagonal speed
 
 test('a circular thumbstick centres quietly, tracks every angle and allows a second finger to act',()=>{
   const box={left:0,top:0,width:200,height:200};
-  const pad=new Stick(box,true);
+  const pad=new Stick(box,axes);
   assert.equal(pad.move(100,100),null);
   assert.equal(pad.move(104,98),null);
   assert.deepEqual(pad.move(121.6,71.2),[30,-40]);
@@ -102,7 +103,7 @@ test('a circular thumbstick centres quietly, tracks every angle and allows a sec
     const [x,y]=pad.move(100+80*Math.cos(a),100+80*Math.sin(a));
     assert.ok(Math.abs(x/100-Math.cos(a))<=.0051 && Math.abs(y/100-Math.sin(a))<=.0051,degree);
   }
-  const lane=new Stick(box,false);
+  const lane=new Stick(box,LEFT|RIGHT);
   assert.deepEqual(lane.move(136,40),[50,0]);
   assert.equal(lane.move(100,20),null);
   const hub=new Hub();
@@ -119,6 +120,21 @@ test('a circular thumbstick centres quietly, tracks every angle and allows a sec
   assert.deepEqual(read(),{held:0,pressed:0});
 });
 
+test('the flight stick keeps the horizontal part of upward diagonals and all downward motion',()=>{
+  const {steer}=create('flight').game;
+  const pad=new Stick({left:0,top:0,width:200,height:200},steer);
+  assert.equal(pad.move(100,20),null);
+  assert.deepEqual(pad.move(160,20),[60,0]);
+  assert.deepEqual(pad.move(40,180),[-60,80]);
+  assert.deepEqual(pad.move(100,180),[0,100]);
+  const slide=new Slide({left:0,top:0,bottom:120},{right:180},steer);
+  // The desktop pad has a single full-height dive button between the arrows.
+  assert.equal(slide.move(90,60),DOWN);
+  assert.equal(slide.move(90,10),DOWN);
+  assert.equal(slide.move(150,10),RIGHT);
+  assert.equal(slide.move(145,110),RIGHT|DOWN);
+});
+
 test('remote movement follows the analog bearing and speed until the next update',()=>{
   const {motionView}=require('../src/game.js');
   const s=create('shells',{humans:4,seed:923});
@@ -129,7 +145,7 @@ test('remote movement follows the analog bearing and speed until the next update
   assert.equal(view.players[0].x,s.players[0].x);
   assert.equal(view.players[0].y,s.players[0].y);
   assert.equal(motionView(s,0,cmd.held,[80,-20]),null);
-  assert.equal(new Stick({left:0,top:0,width:200,height:200},true).move(108.01,100),null);
+  assert.equal(new Stick({left:0,top:0,width:200,height:200},axes).move(108.01,100),null);
 });
 
 test('one diagonal visual step agrees with the next live board in every shared contest',()=>{
@@ -139,7 +155,8 @@ test('one diagonal visual step agrees with the next live board in every shared c
   for(const g of moving) {
     const round=create(g.id,{humans:4,seed:872});
     if(g.id==='lights') while(round.phase==='red' && !round.done) step(round);
-    const held=RIGHT|UP,stick=[60,-80];
+    const vertical=g.steer&UP?UP:DOWN;
+    const held=RIGHT|vertical,stick=[60,vertical===UP?-80:80];
     const advance=()=>step(round,[,{held,pressed:0,stick}]);
     advance();
     const board=JSON.parse(JSON.stringify(frame(round)));
@@ -150,9 +167,26 @@ test('one diagonal visual step agrees with the next live board in every shared c
     assert.equal(JSON.stringify(board),before,g.id);
     assert.equal(preview.tick,board.tick,g.id);
     assert.equal(preview.players[1].score,board.players[1].score,g.id);
-    assert.equal(game.motionView(board,1,0),null,g.id);
-    assert.equal(game.motionView(board,1,LEFT|UP,[-60,-80]),null,g.id);
+    for(const view of [game.motionView(board,1,0),game.motionView(board,1,LEFT|vertical,[-60,stick[1]])]) {
+      // Other planes can still be gliding after our thumb has lifted.
+      if(g.id==='flight') assert.equal(view.players[1],board.players[1]);
+      else assert.equal(view,null,g.id);
+    }
     advance();
     for(const axis of ['x','y']) assert.ok(Math.abs(preview.players[1][axis]-round.players[1][axis])<1e-6,g.id+' '+axis);
+  }
+});
+
+test('between online updates, a plane glides for one visual step without a thumb on the stick',()=>{
+  const {motionView}=require('../src/game.js');
+  const s=create('flight',{humans:4});
+  for(const pressed of [0,ACTION,0]) {
+    step(s,[{pressed}]);
+    const before=JSON.stringify(s);
+    const preview=motionView(s,0,0);
+    assert.ok(preview);
+    assert.equal(JSON.stringify(s),before);
+    step(s);
+    assert.equal(preview.players[0].y,s.players[0].y);
   }
 });
