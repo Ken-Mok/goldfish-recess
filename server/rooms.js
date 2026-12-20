@@ -40,6 +40,9 @@ function signal(room,from,m) {
     if(typeof candidate!=='string' || candidate.length>768 ||
        !candidate.startsWith('candidate:') || /[\r\n]/.test(candidate)) return;
     out.candidate=candidate;
+  } else if(kind==='failed') {
+    // Let only the host resolve a failure against its current negotiation.
+    if(from===room.host) return;
   } else {
     if(kind!==(from===room.host?'offer':'answer') || typeof sdp!=='string' ||
        sdp.length>8192 || !sdp.startsWith('v=0') || !/^m=application /m.test(sdp) ||

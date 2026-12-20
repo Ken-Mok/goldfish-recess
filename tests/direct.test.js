@@ -109,6 +109,273 @@ test('a direct party needs confirmed channels and only its host can move it to V
   assert.equal(c.state.round.players.length,4);
 });
 
+function peerBoundary(t,seat,hooks={}) {
+  const {readFileSync}=require('node:fs'),{runInNewContext}=require('node:vm');
+  const peers=[],sent=[],received=[],timers=new Set();
+  let serial=0;
+  class FakePeer {
+    constructor() {
+      this.remote=Promise.withResolvers();
+      this.candidates=[];this.local=[];this.descriptions=[];
+      this.channel={label:'goldfish-v1',readyState:'connecting',send() {},close() {this.onclose?.();}};
+      peers.push(this);
+    }
+    createDataChannel() {return this.channel;}
+    createOffer() {return hooks.offer?.(this)??Promise.resolve({type:'offer',sdp:offer.sdp});}
+    createAnswer() {return hooks.answer?.(this)??Promise.resolve({type:'answer',sdp:offer.sdp});}
+    setLocalDescription(description) {this.local.push(description.type);return Promise.resolve();}
+    setRemoteDescription(description) {this.descriptions.push(description.type);return this.remote.promise;}
+    addIceCandidate({candidate}) {this.candidates.push(candidate);return hooks.add?.(this)??Promise.resolve();}
+    close() {this.closed=true;}
+  }
+  const Links=runInNewContext(readFileSync(require.resolve('../src/peers.js'),'utf8')+'\nPeerLinks.Links',{
+    RTCPeerConnection:FakePeer,crypto:{getRandomValues:bytes=>bytes.fill(++serial)},
+    setTimeout(fn) {timers.add(fn);return fn;},
+    clearTimeout(fn) {timers.delete(fn);}
+  });
+  const links=new Links(seat,m=>sent.push(structuredClone(m)),(from,m)=>received.push([from,m.type]));
+  t.after(()=>links.close());
+  return {links,peers,sent,received,timers};
+}
+
+const settle=()=>new Promise(setImmediate);
+const peerInfo=(host=0)=>({host,peers:[1,2],links:['ready','pending']});
+const iceSignal=(from,peer,id,n)=>({from,peer,id,kind:'ice',candidate:'candidate:fixture-'+n});
+
+test('pending ICE accepts 31 or 32 candidates and fails the current attempt at 33 on either seat',async t=>{
+  for(const seat of [0,1]) for(const count of [31,32,33]) {
+    const {links,peers,sent,timers}=peerBoundary(t,seat);
+    links.update(peerInfo());
+    await settle();
+    const from=1-seat,peer=from+1,id=seat?offer.id:sent.find(m=>m.kind==='offer').id;
+    const pending=links.accept({...offer,from,peer,id,kind:seat?'offer':'answer'});
+    const pc=peers[0],expected=[];
+    for(let n=0;n<count;n++) {
+      const ice=iceSignal(from,peer,id,n);
+      expected.push(ice.candidate);
+      await links.accept(ice);
+    }
+    assert.deepEqual(pc.candidates,[]);
+    if(count===33) {
+      assert.equal(pc.closed,true,'overflow should close the pending connection');
+      assert.equal(timers.size,0);
+      assert.deepEqual(sent.filter(m=>m.state==='failed'||m.kind==='failed'),
+        [seat?{type:'signal',to:from,peer,id,kind:'failed'}:{type:'wire',to:from,peer,state:'failed'}]);
+      const sentBefore=sent.length;
+      pc.onicecandidate({candidate:iceSignal(from,peer,id,count)});
+      pc.remote.resolve();
+      await pending;
+      assert.deepEqual(pc.candidates,[]);
+      assert.equal(sent.length,sentBefore);
+      links.update(peerInfo());
+      assert.equal(peers.length,1,'an earlier pending roster should not restart an overflowed attempt');
+    } else {
+      pc.remote.resolve();
+      await pending;
+      assert.deepEqual(pc.candidates,expected);
+      assert.equal(pc.closed,undefined);
+      assert.equal(sent.filter(m=>m.kind==='answer').length,seat);
+    }
+    links.close();
+  }
+});
+
+test('local ICE gathering is bounded before a delayed offer can be signaled',async t=>{
+  const making=Promise.withResolvers();
+  const {links,peers,sent,timers}=peerBoundary(t,0,{offer:()=>making.promise});
+  links.update(peerInfo());
+  const [pc]=peers;
+  for(let i=0;i<32;i++) pc.onicecandidate({candidate:iceSignal(1,2,offer.id,i)});
+  assert.deepEqual(sent,[]);
+  pc.onicecandidate({candidate:iceSignal(1,2,offer.id,32)});
+  assert.equal(pc.closed,true);
+  assert.equal(timers.size,0);
+  assert.deepEqual(sent,[{type:'wire',to:1,peer:2,state:'failed'}]);
+  making.resolve({type:'offer',sdp:offer.sdp});
+  await settle();
+  assert.deepEqual(pc.local,[]);
+  assert.equal(sent.length,1);
+});
+
+test('replacement and closing discard stale candidates and stop an in-flight ICE drain on either seat',async t=>{
+  for(const seat of [0,1]) {
+    const adding=Promise.withResolvers();
+    const {links,peers,sent,timers,received}=peerBoundary(t,seat,{
+      add:pc=>pc===peers[0]?adding.promise:Promise.resolve()
+    });
+    links.update(peerInfo());
+    await settle();
+    const from=1-seat,peer=from+1;
+    const id=seat?offer.id:sent.find(m=>m.kind==='offer').id;
+    const first=links.accept({...offer,from,peer,id,kind:seat?'offer':'answer'});
+    const [old]=peers;
+    await links.accept(iceSignal(from,peer,id,1));
+    await links.accept(iceSignal(from,peer,id,2));
+    old.remote.resolve();
+    await settle();
+    assert.deepEqual(old.candidates,['candidate:fixture-1']);
+
+    const newPeer=seat?peer:3;
+    const nextId='abc12345';
+    let next;
+    if(seat) next=links.accept({...offer,from,peer,id:nextId});
+    else links.update({...peerInfo(),peers:[1,newPeer]});
+    await settle();
+    const currentId=seat?nextId:sent.findLast(m=>m.kind==='offer').id;
+    if(!seat) next=links.accept({...offer,from,peer:newPeer,id:currentId,kind:'answer'});
+    const current=peers[1];
+    assert.equal(old.closed,true);
+    const previouslySent=sent.length;
+    old.onicecandidate({candidate:iceSignal(from,peer,id,3)});
+    old.onconnectionstatechange();
+    if(!seat) {
+      old.channel.onclose();
+      old.channel.onmessage({data:'{"type":"hello"}'});
+    }
+    await links.accept(iceSignal(from,peer,id,4));
+    await links.accept(iceSignal(from,newPeer,id,5));
+    await links.accept({kind:'failed',from,peer:newPeer,id});
+    adding.resolve();
+    await first;
+    assert.equal(sent.length,previouslySent);
+    assert.deepEqual(received,[]);
+    assert.deepEqual(old.candidates,['candidate:fixture-1']);
+    await links.accept(iceSignal(from,newPeer,currentId,6));
+    current.remote.resolve();
+    await next;
+    assert.deepEqual(current.candidates,['candidate:fixture-6']);
+
+    links.close();
+    assert.equal(timers.size,0);
+    const afterClose=sent.length;
+    const late=links.accept({...offer,from,peer:newPeer,id:'abc67890'});
+    await settle();
+    assert.equal(peers.length,2);
+    await late;
+    await links.accept(iceSignal(from,newPeer,currentId,7));
+    assert.equal(sent.length,afterClose);
+  }
+});
+
+test('a guest answers only the current offer after a delayed answer and duplicate offer',async t=>{
+  const making=Promise.withResolvers();
+  const {links,peers,sent}=peerBoundary(t,1,{answer:pc=>pc===peers[0]?making.promise:undefined});
+  links.update(peerInfo());
+  const first=links.accept({...offer,from:0,peer:1});
+  const [old]=peers;
+  old.remote.resolve();
+  await settle();
+  const next=links.accept({...offer,from:0,peer:1,id:'abc12345'});
+  const fresh=peers[1];
+  const duplicate=links.accept({...offer,from:0,peer:1,id:'abc12345'});
+  await settle();
+  assert.equal(peers.length,2);
+  await duplicate;
+  making.resolve({type:'answer',sdp:offer.sdp});
+  await first;
+  assert.deepEqual(old.local,[]);
+  assert.deepEqual(sent,[]);
+  fresh.remote.resolve();
+  await next;
+  assert.deepEqual(sent.map(m=>[m.id,m.kind]),[['abc12345','answer']]);
+});
+
+test('an in-flight description rejected after disconnect cannot report a failure or send an answer',async t=>{
+  for(const seat of [0,1]) {
+    const {links,peers,sent}=peerBoundary(t,seat);
+    links.update(peerInfo());
+    await settle();
+    const id=seat?offer.id:sent.find(m=>m.kind==='offer').id;
+    const pending=links.accept({...offer,from:1-seat,peer:2-seat,id,kind:seat?'offer':'answer'});
+    links.close();
+    const count=sent.length;
+    peers[0].remote.reject(new Error('fixture description rejected'));
+    await pending;
+    assert.equal(sent.length,count);
+  }
+});
+
+test('a guest description failure reaches the host recovery controls or the host deadline handles a lost notice',async t=>{
+  const fs=require('node:fs'),vm=require('node:vm');
+  const linkHelp=vm.runInNewContext(fs.readFileSync(require.resolve('../src/room-ui.js'),'utf8')+
+    '\nroomPanels({button:(action)=>action}).linkHelp',{Recess:{},Classmates:{}});
+  for(const deliver of [true,false]) {
+    const {host,seats:[,guest]}=table();
+    const owner=peerBoundary(t,0),joiner=peerBoundary(t,1);
+    owner.links.update(host.state);
+    joiner.links.update(guest.state);
+    await settle();
+    host.post(owner.sent.find(m=>m.kind==='offer'));
+    const pending=joiner.links.accept(guest.last);
+    joiner.peers[0].remote.reject(new Error('fixture description rejected'));
+    await pending;
+    const failure=joiner.sent.find(m=>m.kind==='failed');
+    assert.deepEqual(failure,{type:'signal',kind:'failed',to:0,peer:guest.state.peers[0],id:guest.last.id});
+    assert.equal(joiner.peers[0].closed,true);
+    assert.equal(host.state.links[1],'pending');
+
+    if(deliver) {
+      const received=guest.received.length;
+      host.post({...failure,...address(guest)});
+      assert.equal(guest.received.length,received);
+      guest.post({...failure,candidate:'extra fixture',sdp:'extra fixture',reason:'extra fixture'});
+      assert.deepEqual(host.last,{type:'signal',kind:'failed',from:1,peer:host.state.peers[1],id:failure.id});
+      await owner.links.accept(host.last);
+    } else {
+      const [deadline]=owner.timers;
+      deadline();
+    }
+    assert.equal(owner.peers[0].closed,true);
+    if(!deliver) {
+      // The first host status was lost too. A pending roster should only
+      // renew the same status, leaving the failed negotiation closed.
+      const failed=owner.sent.at(-1),sent=owner.sent.length;
+      owner.links.update(host.state);
+      assert.equal(owner.peers.length,1);
+      assert.equal(owner.sent.length,sent+1);
+      assert.deepEqual(owner.sent.at(-1),failed);
+    }
+    host.post(owner.sent.at(-1));
+    assert.equal(host.state.links[1],'failed');
+    const notified=owner.sent.length;
+    owner.links.update(host.state);
+    assert.equal(owner.sent.length,notified);
+    assert.match(linkHelp(host.state,0).actions,/retry-direct.*use-server/);
+
+    if(deliver) {
+      const retiredPeer=host.state.peers[1];
+      host.post({type:'retry-direct'});
+      assert.notEqual(host.state.peers[1],retiredPeer);
+      owner.links.update(host.state);
+      joiner.links.update(guest.state);
+      await settle();
+      const retry=owner.sent.findLast(m=>m.kind==='offer');
+      assert.notEqual(retry.id,failure.id);
+      host.post(retry);
+      const answer=joiner.links.accept(guest.last);
+      joiner.peers[1].remote.resolve();
+      await answer;
+      guest.post(joiner.sent.at(-1));
+      const accepted=owner.links.accept(host.last);
+      owner.peers[1].remote.resolve();
+      await accepted;
+      owner.peers[1].channel.onmessage({data:'{"type":"hello"}'});
+      host.post(owner.sent.at(-1));
+      assert.equal(host.state.links[1],'ready');
+      host.post({type:'start'});
+      assert.equal(host.state.stage,'brief');
+    } else {
+      const code=host.state.code;
+      host.post({type:'use-server'});
+      assert.equal(guest.state.mode,'server');
+      assert.equal(guest.state.code,code);
+      host.post({type:'start'});
+      for(const seat of [host,guest]) seat.post({type:'ready',run:1});
+      assert.equal(guest.state.stage,'countdown');
+    }
+  }
+});
+
 function launch(host,guests,first=true) {
   for(const guest of guests) wire(host,guest);
   if(first) host.post({type:'start'});
