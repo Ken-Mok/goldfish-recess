@@ -32,15 +32,15 @@
 
 **Shared field** is a board with four seats moving in the same coordinate system. Positions use a 384 by 216 play area. The simulation limits diagonal speed, resolves collisions and gives a contested item to the closest eligible player. An exact tie for a single item uses the round's seeded random stream. Beach shells retain their shared awards. Each player can pass a regular flight ring or clear a hurdle once.
 
-**Glide** is the natural descent in 紙飛機穿雲. Each new press of 飛高 adds one climb. Steering up has no effect. Holding down adds dive speed until release. A lightning bolt increases steering and dive speed for three seconds. An unblocked 番薯 halves those speeds for two seconds, including during a boost. Climb and gravity stay the same for human and computer pilots.
+**Glide** is the natural descent in 紙飛機穿雲. Each new press of 飛高 adds one climb. Steering up has no effect. Holding down adds extra dive speed until release. A lightning bolt increases steering speed and this extra dive speed for three seconds. An unblocked 番薯 halves both for two seconds, including during a boost. Climb and gravity stay the same for human and computer pilots.
 
-**Traffic lights** control a 28-second race with four complete green intervals of 3 to 5.4 seconds each. Run and sprint on green or yellow to collect coins while avoiding cones. Moving into red costs three points. Holding the same movement costs once. Small changes of angle are allowed, while turning 90 degrees or more, moving again after release or sprinting on red costs another three, down to zero. Only the simulation knows future switches.
+**Traffic lights** control a 28-second race with four complete green intervals of 3 to 5.4 seconds each. Run and sprint on green or yellow. A normal coin gives one point and a large coin gives three. In solo play, a mouse can drag the stick while Space sprints. The phone button is 衝刺. Moving into red costs three points. Holding the same movement costs once. Small changes of angle are allowed, while turning 90 degrees or more, moving again after release or sprinting on red costs another three, down to zero. Only the simulation knows future switches.
 
 **Possession** in basketball means holding one of two balls. A ball on the ground or in flight also counts towards the two. A new holder gets 0.55 seconds of protection from steals. Charging slows movement. Only releasing a charged shot launches the ball. If two players attempt to steal from one holder on the same tick, the closer one wins. Everyone can race to the rebound.
 
 Everyone sees the target and charge above each ball holder, the shot in flight and the points earned. During the 0.79-second cooldown, only the shooter's device receives the previous target, power and target width for the phone meter. Empty hands show no upcoming target. The full target list stays with the simulation.
 
-**Food ticket** shows all pending items on each of the four kitchen orders. A checkmark replaces each collected item. The cursor highlights what to collect next. At the end of the row, the green counter lights up for that player. The full menu and delivery count stay with the simulation.
+**Food ticket** shows all pending items on each of the four kitchen orders. A checkmark replaces each collected item. The cursor highlights what to collect next. An unblocked 加單 adds a bun if the ticket has fewer than five items. At the end of the row, the green counter lights up for that player. The full menu and delivery count stay with the simulation.
 
 **Chest** is a shared prize that takes 1.3 seconds to open. Only one person can work on it at once. Releasing, leaving or getting shaken resets progress. A skull warns of a decoy before completion. Unrevealed decoy identities stay with the simulation.
 

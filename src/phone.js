@@ -9,19 +9,18 @@ const Phone = (() => {
   // Only override instructions that refer to a keyboard symbol or rely
   // on a generic action button. Scoring and other tips stay in the catalog.
   const wording={
-    shells:{rule:'推搖桿執貝殼，粉紅 1 分，金色 3 分。撳「吹泡泡」推開人，執到波撳「掟」打最近嘅對手。'},
+    shells:{rule:'推搖桿執貝殼。撳「吹泡泡」推開人，執到波撳「掟」打最近嘅對手。'},
     buns:{tip:'推搖桿撞開對手，撳「掟批」整人。見批飛嚟就走出紅圈。'},
-    lights:{rule:'推搖桿搶金幣，撳「衝刺」加速。綠燈同黃燈都跑得，繞開雪糕筒。'},
-    fishing:{rule:'推搖桿沿池邊行，魚影有黃圈就撳「拋竿」。浮波沉低先撳「收絲」，普通魚 2 分，金魚 4 分。'},
-    flight:{rule:'搖桿左右移動，向下急降，放手慢慢滑落。每撳一下「飛高」升一截，撳實只會升一次。'},
-    hurdles:{rule:'推搖桿搶綠色捷徑，過到加 1 分，第一個搶到星再加 3 分。撳「跳起」過欄加 2 分。'},
-    balloons:{rule:'推搖桿喺水池走位，撳實「發射」向上射，推開對手。紅氣球 1 分，金氣球 3 分。'},
-    treasure:{rule:'推搖桿去寶箱旁邊撳實「開箱」，金箱 5 分，普通箱 3 分。走開會中斷。'},
-    math:{rule:'撳數字大嗰邊嘅箭嘴，兩邊一樣就撳中間粒星。'},
-    music:{rule:'圖案入白圈嗰陣，照圖案撳箭嘴或者星星。',tip:'正中節拍加 2 分，差少少加 1 分。'},
-    parcel:{rule:'揸彈快 25%！撳實「傳彈」，推搖桿追人，入圈就傳！空手撳「開盾」擋炸彈。'},
-    dragon:{rule:'推搖桿划去綠色箭嘴，搶順流加 5 分兼加速！每段左右各划一次可再加 2 分。',
-      tip:'小心撞船同石頭。靠近撳「潑水」，見浪撳「擋浪」，回氣緊都擋到。'},
+    lights:{rule:'綠燈同黃燈都跑得，推搖桿搶金幣，撳「衝刺」加速，避開雪糕筒。'},
+    fishing:{rule:'推搖桿沿池邊行，魚影有黃圈就撳「拋竿」。浮波沉低先撳「收絲」。'},
+    flight:{rule:'左右移，向下急降，放手慢慢滑落。向上推唔會升！撳「飛高」升一截，撳實只升一次。'},
+    hurdles:{rule:'推搖桿搶綠色捷徑，或者撳「跳起」過欄。'},
+    balloons:{rule:'推搖桿喺水池走位，撳實「發射」向上射，射中對手會推開佢。'},
+    treasure:{rule:'推搖桿去寶箱旁邊撳實「開箱」，未開完放手或者走開會中斷。'},
+    math:{rule:'撳計出嚟大啲嗰邊嘅箭嘴，兩邊一樣就撳中間粒星。'},
+    music:{rule:'圖案入白圈嗰陣，照圖案撳箭嘴或者星星。'},
+    parcel:{rule:'揸彈撳實「傳彈」，推搖桿追人，入圈就傳。空手撳「開盾」擋炸彈。'},
+    dragon:{rule:'推搖桿划去綠色箭嘴。靠近撳「潑水」，見浪撳「擋浪」，回氣緊都擋到。'},
     hoops:{rule:'跑去執波，貼住對手撳「偷波」。有波就撳實「儲力」，白線到綠色放手射籃。'},
     orders:{tip:'推搖桿行埋去就會拎，食材會補貨。撳「放蕉皮」跣人。'}
   };
@@ -93,7 +92,7 @@ const Phone = (() => {
   const lights={
     green:['衝刺','撳一下','綠燈！推搖桿搶金幣','go'],
     yellow:['仲衝得','黃燈','自己揀幾時停',''],
-    red:['停手','紅燈','紅燈放開搖桿！再郁扣 3 分','stop']
+    red:['停手','紅燈','紅燈！放開搖桿，唔好衝刺','stop']
   };
   // A cue is [primary verb, gesture, one-line tip, tone]. For three-way
   // prompts, keep the printed symbols in place even after a player commits.
@@ -135,16 +134,18 @@ const Phone = (() => {
     const cooldown=seconds((p.readyAt-s.tick)/Recess.FPS);
     switch(s.id) {
       case 'shells':return beach(s,p);
-      case 'lights':return s.phase==='green' && p.cd?['回氣中',seconds(p.cd),'綠燈，繼續搶金幣','wait']:lights[s.phase];
+      case 'lights':return s.phase!=='red' && p.cd?
+        ['回氣中',seconds(p.cd),s.phase==='green'?'綠燈，繼續搶金幣':'黃燈，準備停低','wait']:lights[s.phase];
       case 'hoops':return hoops(s,p,track);
       case 'balloons':return s.tick<p.hitUntil?
         ['塞咗喉','等一等','仲可以移動搶道具','wait']:
-        [p.power==='rapid'?'連射':p.power==='spread'?'散彈':'發射','撳實',p.power?'強化中！仲有 '+seconds((p.powerUntil-s.tick)/60):'走位搶道具，撳實連射',p.power?'go':''];
-      case 'hurdles':return p.hurt||p.cd?
-        ['等落地','稍等','落地先可以再跳','wait']:
-        ['跳起','撳一下','搶綠色捷徑，或者跳過欄',''];
+        [p.power==='rapid'?'連射':p.power==='spread'?'散彈':'發射','撳實',p.power?'強化中！仲有 '+seconds((p.powerUntil-s.tick)/Recess.FPS):'走位搶道具，撳實連射',p.power?'go':''];
+      case 'hurdles':
+        if(p.hurt) return ['絆親','稍等','企返穩先可以再跳','wait'];
+        return p.cd?['等落地','稍等','落地先可以再跳','wait']:
+          ['跳起','撳一下','搶綠色捷徑，或者跳過欄',''];
       case 'flight':
-        if(s.tick<p.hitUntil) return ['飛高','撳一下','噗！慢一半，仲有 '+seconds((p.hitUntil-s.tick)/Recess.FPS),''];
+        if(s.tick<p.hitUntil) return ['飛高','撳一下','左右同急降慢一半　'+seconds((p.hitUntil-s.tick)/Recess.FPS),''];
         return s.tick<p.boostUntil?
           ['飛高','撳一下','加速中！仲有 '+seconds((p.boostUntil-s.tick)/Recess.FPS),'go']:
           ['飛高','撳一下','撳一下飛高，推落急降',''];
@@ -181,6 +182,7 @@ const Phone = (() => {
       case 'memory':
         if(s.phase==='show') return message('記住次序，未使撳');
         if(s.phase==='reveal') return message('對答案！綠色啱，紅色錯');
+        if(p.answers.length===s.sequence.length) return message('答完喇，等埋大家','wait');
         return message('照次序撳　'+p.answers.length+' / '+s.sequence.length,'go');
       case 'treasure': {
         const box=s.objects.find(o=>o.by===p.i);

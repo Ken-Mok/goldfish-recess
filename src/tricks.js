@@ -3,19 +3,20 @@
 function schoolTricks(rules) {
   'use strict';
   const {SEATS,LEFT,RIGHT,ACTION,TRICK,DT,TRICK_TICKS,RECHARGE_TICKS,PIE_RADIUS,seatX}=rules;
+  const nextAttemptTicks=240,orderLimit=5;
   const moves={
     lights:['蕉皮','踩中會跑慢一陣。'],
     hurdles:['滾波','中招會絆一絆，跳起都避到。'],
     balloons:['塞喉','水槍會停射一陣，仲可以行。'],
-    flight:['番薯','食咗會放屁，左右移動同急降慢一半，維持 2 秒。'],
-    memory:['墨汁','答錯少 1 分，全啱就冇事。'],
+    flight:['番薯','放屁 2 秒，左右同急降慢一半。'],
+    memory:['墨汁','嗰組未答啱晒就少 1 分。'],
     math:['粉筆','唔夠快交卷，答啱都只得 1 分。'],
     treasure:['震箱','優先打斷開緊箱嘅對手。'],
     parcel:['拆盾','打破護盾，兩秒內開唔返。'],
     music:['走音','兩秒內正中節拍都只得 1 分。'],
-    fishing:['換餌','下一條魚少 1 分。'],
-    hoops:['縮框','下一球嘅綠色範圍會收窄。'],
-    orders:['加單','張單尾加多個包。']
+    fishing:['換餌',`${nextAttemptTicks*DT} 秒內釣到嘅第一條魚少 1 分。`],
+    hoops:['縮框',`${nextAttemptTicks*DT} 秒內射嘅第一球，綠色位收窄。`],
+    orders:['加單',`張單未夠 ${orderLimit} 件，就喺尾加多個包。`]
   };
   const sealed=s=>s.id==='memory' || s.id==='math';
   function register(game) {
@@ -47,9 +48,9 @@ function schoolTricks(rules) {
       case 'balloons':p.hitUntil=s.tick+54;break;
       case 'parcel':p.shield=0;p.hitUntil=s.tick+120;break;
       case 'music':p.hitUntil=s.tick+120;break;
-      case 'fishing': case 'hoops':p.hitUntil=s.tick+240;break;
+      case 'fishing': case 'hoops':p.hitUntil=s.tick+nextAttemptTicks;break;
       case 'orders':
-        if(p.order.length<5) p.order.push(ACTION);
+        if(p.order.length<orderLimit) p.order.push(ACTION);
         p.hitUntil=s.tick+54;
         break;
       case 'flight':p.hitUntil=s.tick+s.game.slowTicks;break;

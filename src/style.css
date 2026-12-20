@@ -576,6 +576,7 @@ b,strong { font-weight:400; }
 }
 /* Leave the two buttons in reach even when browser bars shorten the phone.
    A connection recovery panel can use its full width for several actions. */
+.panel-brief .panel-body:has(.hand-preference) .actions button:only-child {min-height:44px;}
 @media (min-width:480px) and (max-height:420px) {
   #dialog.panel-brief:has(.hand-preference) {width:min(100%,42em);}
   .panel-brief .panel-body:has(.hand-preference):has(.actions>button:only-child) {
@@ -587,8 +588,17 @@ b,strong { font-weight:400; }
   .panel-brief .ready-line {grid-row:1;grid-column:2;}
   .panel-brief .hand-preference {gap:.5em;}
   .panel-brief .panel-body:has(.hand-preference) .actions button:only-child {
-    min-height:44px;width:90%;min-width:0;
+    width:90%;min-width:0;
   }
+}
+@media (min-width:480px) and (max-height:285px) {
+  #dialog.panel-help {width:min(100%,36em);}
+  .panel-help .panel-body {gap:.3em;padding-block:.3em .55em;}
+  .panel-help .copy {line-height:1.25;}
+  .panel-brief .panel-body:has(.hand-preference):has(.actions>button:only-child) {
+    row-gap:.25em;padding-block:.25em .65em;
+  }
+  .panel-brief:has(.hand-preference) .brief-rules {line-height:1.25;}
 }
 /* Keep the four directions under one thumb and the ball under the other. */
 #match:has(.beach-bar) {--bar:clamp(85px,13dvh,128px);}

@@ -22,6 +22,21 @@ The eleven redesigned contests use the same space for every seat. The beach alre
 | 操場神射手 | Chase a rebound, attempt a steal or time a shot. | There are two balls. Simultaneous steals favour the closest rival and a shot requires a release after charging. |
 | 小食部出餐 | Choose a stocked counter for the next ingredient and find a route back. | One serving fills one ticket. Delivery earns the points. A slip preserves progress. |
 
+## Reviewing a rule change
+
+Use the simulation as the source of truth. [The catalogue](../src/game.js) supplies the timer, allowed keys and action for each game. Its `step` rounds seconds to ticks at `FPS` and its `score` clamps the running total at zero. [Tricks](../src/tricks.js) supplies targeting, defence and penalties. Look up each game's scoring and end conditions below.
+
+| Game IDs | Rules to check |
+| --- | --- |
+| `shells` | [Beach](../src/beach.js) handles shell sharing in `collect`, projectiles in `flying` and the return time in `wash`. |
+| `buns`, `hurdles`, `flight` | Each [playground](../src/playground.js) tick awards pickups or crossings. Flight uses the catalogue's `glide` and `slowTicks` with [yard movement](../src/yard.js). |
+| `lights`, `balloons`, `memory`, `math`, `music` | [Game rules](../src/game.js) define `traffic`, `racePlan`, balloon hit values and power duration, `memorySets`, `memoryReveal`, `perfectBonus`, maths `questions` and beat windows. |
+| `parcel`, `treasure`, `fishing`, `dragon`, `hoops`, `orders` | The [activity definitions](../src/activities.js) supply catalogue entries and ticks. Check `bombs` and `throwTicks`, `unlock`, `shoal` and the bite window, `rippleTicks`, shot `range` and `shoot`, or ticket delivery. |
+
+1. Compare the changed rule with the [English table](../README.md#mini-games) and [glossary](../CONTEXT.md). Check the unit, whether a gain applies once per player or once per item, and what ends the round.
+2. Compare both briefs and the pause text with [keyboard and gamepad bindings](../src/input.js) and the changing [phone button names](../src/phone.js). For lights check **衝刺**, both coin values and the red penalty. For memory check five sets, timeout, private entry and the perfect bonus. For planes check **飛高**, release, ignored up, both rings and the two speeds affected by a hit.
+3. Run `node --test tests/touch.test.js` and the [phone checks](../README.md#build-and-verify). Inspect the smallest portrait and landscape briefs with the ready button visible. Check the room version too, where a readiness count replaces the solo hint.
+
 ## What the checks exercise
 
 - [Solo play](../tests/browser_smoke.py) checks the two menu choices, one controller and three computer classmates across a 15-round party. It also checks that the computer's score cannot replace a personal best. The phone tests verify that old records, mute and hand preferences survive a reload with a single controller. The [direct speed check](../tests/online_touch.py) holds D on one device and pushes the other player's touch stick to the right edge. Both devices must measure 116 field units per second on the beach and 125 in the balloon game. It checks confirmed positions across at least four ticks and verifies that both players stop steering on release.

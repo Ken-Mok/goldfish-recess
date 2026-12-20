@@ -91,21 +91,21 @@ Use **整** to target the highest-scoring available rival. A chest shake gives p
 
 Three games use **★** instead. Throw a beach ball at the nearest available rival, throw a pie in the snack game or splash a nearby dragon boat. A ball and a pie lock onto the target's position when thrown. Step out of the red circle to dodge. Block a dragon boat wave with **★**.
 
-In **炸彈傳傳傳**, a bomb can burst during a pass. The display counts bombs. Each of the eight bombs gets a fresh chance to explode as play unfolds. Passing never resets the risk. The thrower remains responsible until the catch. The **★** shield returns an incoming bomb. Use **整** to disable a rival's shield. The two buttons have different jobs.
+In **炸彈傳傳傳**, a bomb can burst during a pass. The display counts bombs. Each of the eight bombs gets a fresh chance to explode as play unfolds. Passing never resets the risk. The thrower remains responsible until the catch. An active **★** shield blocks an incoming pass and leaves the bomb with the thrower. Use **整** to disable a rival's shield. The two buttons have different jobs.
 
 ## Mini-games
 
-Each timed round has eight more seconds of play. A memory round runs for up to 42.81 seconds and can finish early. A chase lasts for eight unpredictable explosions.
+The table gives the full playing time, excluding the countdown. Memory takes up to about 42.82 seconds and can finish early. The bomb chase ends after eight unpredictable explosions. Scores never drop below zero.
 
 | Game | Length | Play and scoring | Trick |
 | --- | --- | --- | --- |
 | 搶灘執貝殼 | 36 s | Run to pink shells for 1 point or gold shells for 3. Go below the red line before the tide. Swimmers return after 2.4 seconds. | Pick up a ball and use ★ to throw. Empty hands blow bubbles. |
 | 茶點接接樂 | 28 s | Race to a marked landing spot. Buns give 1 point, stars give 3 and bombs cost 2. Run into a rival to push them away. | ★ throws a cream pie. Step out of the circle to dodge. A hit blocks catches for 0.8 seconds. |
 | 紅綠燈衝刺 | 28 s | Run and sprint for coins worth 1 or 3. Dodge the cones. Each of four greens lasts 3 to 5.4 seconds. Keep running on yellow at your own risk. Holding a direction into red costs 3 once. A sharp turn, fresh move or sprint on red costs 3 again. | A banana slows a rival. |
-| 校運會跳欄 | 30 s | Jump for 2 points or take a shortcut for 1. The first runner through a starred gap earns 3 extra. | Send a rolling ball. Jump or block to escape it. |
+| 校運會跳欄 | 30 s | Jump over a hurdle for 2 points or go through the green gap for 1. The first runner through a starred gap earns 3 extra. | Send a rolling ball. Jump or block to escape it. |
 | 水珠射氣球 | 30 s | Hold ★ to fire upwards for 1 or 3 points. Shots push swimmers away. A lightning bolt speeds up firing and a triple drop gives spread shots. Each lasts 4 seconds. | Jam the water gun for 0.9 seconds. The target can still move. |
-| 紙飛機穿雲 | 29 s | Steer left or right, push down to dive and tap ★ to climb. Each plane can earn 2 points per white ring. Only the first gets a gold ring worth 5 or a lightning boost lasting 3 seconds. | A sweet potato makes a rival fart and halves their steering and dive speed for 2 seconds. The pilot can still climb normally. |
-| 黑板記憶王 | 5 sets | Remember your own row of 3, 4, 5, 5 or 6 symbols. Answers and scores appear together. Each match earns 1 and a perfect set adds 2. | Ink costs 1 point on an imperfect set. |
+| 紙飛機穿雲 | 29 s | Steer left or right. Hold down to dive and release down to glide. Up has no effect. Each new ★ press gives one climb. Each plane can earn 2 points per white ring. Only the first gets a gold ring worth 5 or a lightning boost lasting 3 seconds. | A sweet potato makes a rival fart and halves steering speed and the extra speed from diving for 2 seconds. Climb and gravity stay the same. |
+| 黑板記憶王 | 5 sets | Remember your own row of 3, 4, 5, 5 or 6 symbols. Answers and scores appear together when everyone finishes or time runs out. Each match earns 1 and a perfect set adds 2. | Ink reduces an imperfect set's reward by 1, down to zero. |
 | 心算鬥大細 | 32 s | Pick the larger expression or ★ for equal across 10 questions. A correct answer earns 2. | Chalk reduces the reward to 1. Answer before it lands or block. |
 | 小息節拍隊 | 30 s | Match symbols at the white circle for 1 or 2 points. | Mute the perfect bonus for 2 seconds. |
 | 炸彈傳傳傳 | 8 bombs | Run 25% faster while carrying the bomb. Hold ★ to pass to the nearest rival in range. Delivery earns 1. Each survivor gets 2. Tap ★ with empty hands to shield. | Break a shield and prevent another for 2 seconds. |
@@ -113,9 +113,9 @@ Each timed round has eight more seconds of play. A memory round runs for up to 4
 | 碼頭釣大魚 | 34 s | Follow the boardwalk, tap ★ near a fish shadow to cast and tap again when the float sinks. The first successful reel wins 2 or 4 points. | Swapped bait reduces the next catch within 4 seconds by 1 point. |
 | 龍舟爭霸 | 27 s | Race to a forming current for 5 points and a speed boost. Dodge rocks and bump boats. Steer left and right for up to 2 points at the start and after each current. | ★ splashes a nearby rival or blocks a wave. A hit cancels a boost. |
 | 操場神射手 | 30 s | Compete for two balls. Pick up, steal, release in green for 2 or at the yellow mark for 3 and chase the rebound. | Shrink the next shot's green zone for up to 4 seconds. |
-| 小食部出餐 | 30 s | Race for food and drinks in ticket order. Deliver a complete order to the green counter for 3. Tap ★ to drop a banana peel. | Add a bun to a rival's order. |
+| 小食部出餐 | 30 s | Race for food and drinks in ticket order. Deliver a complete order to the green counter for 3. Tap ★ to drop a banana peel. | Add a bun to a rival's order if the ticket has fewer than five items. |
 
-Read the [playtest notes](docs/playtest.md) for the observations and limits of the scripted checks.
+Read the [playtest notes](docs/playtest.md) for the observations and limits of the scripted checks. The [rule review checklist](docs/playtest.md#reviewing-a-rule-change) maps each game to its simulation.
 
 ## Build and verify
 

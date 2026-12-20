@@ -44,10 +44,7 @@
   // Solo Traffic Lights also offers a draggable joystick on desktop and hybrid devices.
   const overlayPad=game=>touch.matches || (!net && game.id==='lights');
   function instructions(game) {
-    if(!overlayPad(game)) return game;
-    const guide=Phone.instructions(game);
-    if(!touch.matches && game.id==='lights') guide.rule+='金幣 1 分，大金幣 3 分。';
-    return guide;
+    return overlayPad(game)?Phone.instructions(game):game;
   }
   // Solo always controls the first seat. A room assigns a seat to this device.
   const mySeat=()=>net?.seat??0;
@@ -257,7 +254,7 @@
       (overlayPad(g)?Phone.preference(g,leftHand):'<div class="instructions">'+keys.join('　·　')+'</div>')+keyGuide(g.keys)+
       (info?'<p class="ready-line" role="status">'+(info.rematch?'房主斷咗線，今關重玩，保留之前嘅星星。<br>':'')+
         '<span>'+status+'</span></p>':
-      touch.matches?'<p class="subtle">'+(g.glide?'向上推唔會升，想再飛高就再撳。':
+      touch.matches?'<p class="subtle">'+(g.glide?'可以一路推搖桿，一路撳「飛高」。':
         g.steer?'輕推慢行，推盡全速，放手就停。':'金黃色「你」就係自己。')+'</p>':
       '<p class="subtle">亦可以用 '+(g.keys&Recess.UP?'方向鍵同空白鍵':g.keys&Recess.DOWN?'← ↓ → 同空白鍵':'← → 同空白鍵')+(g.prank?(g.keys&Recess.DOWN?'，E 整蠱／擋招':'，↓ 整蠱／擋招'):'')+'</p>')+
       '<div class="actions">'+cta+'</div>',

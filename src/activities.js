@@ -17,11 +17,12 @@ function schoolFestival({SEATS, LEFT, RIGHT, ACTION, DT, choices, flag, score, y
     s.burst=false;
     for(const p of s.players) {p.shield=0;p.cd=0;p.think=0;p.hurt=0;p.returnAt=0;}
   }
+  const bombs=8;
   const parcel={
-    id:'parcel',title:'炸彈傳傳傳',icon:'bomb',bombs:8,throwTicks:24,...yard.field(118),reach:56,equalSpeed:true,
+    id:'parcel',title:'炸彈傳傳傳',icon:'bomb',bombs,throwTicks:24,...yard.field(118),reach:56,equalSpeed:true,
     action:'傳彈／開盾',
-    rule:'揸彈快 25%，撳實 ★ 行近就傳，傳到加 1 分。空手撳一下 ★ 開盾擋炸彈。',
-    tip:'炸彈隨時爆！飛緊都算出手嗰個中招。共 8 粒，每次避過爆炸加 2 分。',
+    rule:'揸彈撳實 ★，行近就傳。空手撳一下 ★ 開盾擋炸彈。',
+    tip:`共 ${bombs} 粒，揸彈快 25%，傳到加 1 分，避過爆炸加 2 分。飛緊嗰陣爆，掟嗰個中招！`,
     init(s) {
       s.index=0;
       for(const p of s.players) yard.place(p,75+p.i*78,p.i%2?163:107);
@@ -119,8 +120,8 @@ function schoolFestival({SEATS, LEFT, RIGHT, ACTION, DT, choices, flag, score, y
   }
   const treasure={
     id:'treasure',title:'寶箱點分',icon:'chest',seconds:34,...yard.field(132),action:'開箱',unlock:78,
-    rule:'走去寶箱旁邊撳實 ★ 開箱，金箱 5 分，普通箱 3 分。進度未滿就走開會中斷。',
-    tip:'見到紅色骷髏就放手！假箱扣 1 分。撳「整」打斷對手開箱。',
+    rule:'走去寶箱旁邊撳實 ★ 開箱，未開完放手或者走開會中斷。',
+    tip:'金箱 5 分，普通箱 3 分。見骷髏就放手，假箱扣 1 分！',
     init(s) {
       for(const p of s.players) yard.place(p,p.x,134);
       s.index=0;s.decoys=[];s.next=.45;
@@ -185,8 +186,8 @@ function schoolFestival({SEATS, LEFT, RIGHT, ACTION, DT, choices, flag, score, y
   const fishing={
     id:'fishing',title:'碼頭釣大魚',icon:'float',seconds:34,...yard.field(144,[16,60,368,193]),
     action:'拋竿／收絲',pond:[51,80,333,171],reach:59,
-    rule:'沿池邊走，魚影入圈就撳 ★ 拋竿。等浮波沉低再撳 ★ 收絲，普通魚 2 分，金魚 4 分。',
-    tip:'可以同人釣同一條魚，最快收絲先有分！太早收絲或者行太遠，條魚就會走甩。',
+    rule:'沿池邊走，魚影入圈就撳 ★ 拋竿。等浮波沉低再撳 ★ 收絲。',
+    tip:'普通魚 2 分，金魚 4 分，最快收絲先有分！太早收絲或者行太遠，條魚就會走甩。',
     init(s) {
       for(const p of s.players) yard.place(p,p.i%2?262:122,p.i<2?68:184);
       s.index=0;shoal(s);
@@ -255,8 +256,8 @@ function schoolFestival({SEATS, LEFT, RIGHT, ACTION, DT, choices, flag, score, y
   const dragon={
     id:'dragon',title:'龍舟爭霸',icon:'boat',seconds:27,...yard.field(124,[31,75,353,190]),
     trick:'splash',reach:99,rippleTicks:44,moveLabel:'自由划船',action:'潑水／擋浪',
-    rule:'划去綠色箭嘴搶順流，加 5 分兼加速。避開石頭，小心撞船！每段左右各划一次可再加 2 分。',
-    tip:'靠近先可以撳 ★ 潑水，見浪就撳 ★ 擋，回氣緊都擋到。',
+    rule:'划去綠色箭嘴搶順流。靠近先可以撳 ★ 潑水，見浪就撳 ★ 擋，回氣緊都擋到。',
+    tip:'順流加 5 分兼加速。每段左右各划一次可再加 2 分。避開石頭，小心撞船！',
     init(s) {
       s.next=.1;
       for(const p of s.players) {
