@@ -552,7 +552,11 @@ test('each server viewer sees the live gauge, then only the shooter receives rel
       assert.equal(p.made,3);
     }
   }
+  // Leave rebound range before the release meter expires. A new catch
+  // would legitimately expose a fresh target on the same frame.
+  send(players[1],'input',{held:Game.LEFT,pressed:0});
   tick(48);
+  assert.equal(shooter.score,3);
   for(const client of players) empty(client.frame.players[1]);
 });
 
