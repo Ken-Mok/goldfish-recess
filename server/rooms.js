@@ -158,7 +158,7 @@ class Room {
       if(this.stage==='play') slot.resumeByTick=this.round.tick+RoundSync.RECONNECT_TICKS;
       slot.pressed=slot.held=0;
       slot.stick=slot.flick=null;
-      slot.taps=slot.vote=null;
+      slot.taps=null;
     }
     this.ready[index]=false;
     this.syncSeats();
@@ -175,7 +175,7 @@ class Room {
     for(const slot of this.slots) if(slot) {
       slot.held=slot.pressed=0;
       delete slot.resumeByTick;
-      slot.stick=slot.flick=slot.taps=slot.vote=null;
+      slot.stick=slot.flick=slot.taps=null;
     }
   }
   checkReady() {

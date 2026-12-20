@@ -120,18 +120,10 @@ const RoundSync = (() => {
   function resumeDue(s) {
     return s.stage==='play' && s.slots.some(slot=>slot?.resumeByTick===s.round.tick);
   }
-  const choice=bit=>bit===Game.LEFT || bit===Game.ACTION || bit===Game.RIGHT;
-  function vote(round,slot,i,{question,taps}) {
-    // The transport has already assigned i and checked the run. Accept the
-    // first physical edge for this question, then grade on the next host tick.
-    if(round.phase!=='answer' || question!==round.index || round.players[i].pick!==null ||
-       slot.vote || !Array.isArray(taps) || !taps.length || taps.length>6 || !taps.every(choice)) return;
-    slot.vote={question,bit:taps[0]};
-  }
   function input(s,i,message,now) {
     const slot=s.slots[i];
     if(!slot?.client || s.stage!=='play' || message?.type!=='input' || message.run!==s.run) return;
-    if(s.round.game.quiz) return vote(s.round,slot,i,message);
+    if(s.round.game.quiz) return Game.quizVote(s.round,i,message);
     const {keys,steer}=s.round.game;
     if(!isMask(message.held,keys) || !isMask(message.pressed,keys)) return;
     const {stick}=message;
@@ -169,13 +161,8 @@ const RoundSync = (() => {
     if(s.stage!=='play') return;
     const state=s.round;
     const quiz=state.game.quiz;
-    const commands=s.slots.map(slot=>{
+    const commands=quiz?[]:s.slots.map(slot=>{
       if(!slot?.client) return null;
-      if(quiz) {
-        const pending=slot.vote;
-        slot.vote=null;
-        return pending?.question===state.index?{taps:[pending.bit]}:null;
-      }
       if(now-slot.lastInput>1400) {
         slot.held=0;slot.stick=slot.flick=null;
       }
