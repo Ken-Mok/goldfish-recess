@@ -187,6 +187,8 @@ Share `dist/goldfish-recess-qr.png` for the illustrated card or `dist/goldfish-r
 
 [Shared movement](src/yard.js) resolves steering, obstacles and pickups. The fixed-step rules live in [game.js](src/game.js), [playground.js](src/playground.js), [activities.js](src/activities.js), [beach.js](src/beach.js) and [tricks.js](src/tricks.js). [Arena](src/arena.js), [shared field art](src/yard-art.js), [festival art](src/festival-art.js) and [trick art](src/prank-art.js) draw the original pixel scenes. [The app](src/app.js) manages menus, controls and records. All music and sound effects use Web Audio. The [room coordinator](server/rooms.js) and the [browser host](src/direct.js) use the same [round logic](src/round.js). [Peer links](src/peers.js) handle direct connections.
 
+The first small menu extraction is proposed in the [Record book view design note](docs/record-book-view.md).
+
 The bundled [Cubic 11](https://github.com/ACh-K/Cubic-11) typeface is distributed unmodified with its [SIL Open Font License 1.1](assets/OFL.txt).
 
 The build bundles [qrcode-generator](https://www.npmjs.com/package/qrcode-generator) 2.0.4 under its [MIT licence](assets/qrcode-license.txt). Each browser draws the room QR code locally. No room data goes to a third-party QR service.
