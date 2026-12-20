@@ -476,7 +476,7 @@ test('only a local WebRTC host can sample every joystick update without sending 
   }
 });
 
-test('four simultaneous joystick and button streams replay identically online and locally on all shared fields',()=>{
+test('four individual devices reproduce the reference simulation on every shared field',()=>{
   const game=require('../src/game.js'),{Hub}=require('../src/input.js');
   const {PeerRound,COUNTDOWN,frame}=require('../src/round.js');
   const fields=game.catalog.filter(g=>g.bounds);
@@ -488,19 +488,20 @@ test('four simultaneous joystick and button streams replay identically online an
     launch(host,[b,c,d]);
     const peer=new PeerRound(host.state,356);
     const local=game.create(g.id,{humans:4,seed:356});
-    const hub=new Hub();
+    const devices=Array.from({length:4},()=>new Hub());
     for(let i=0;i<COUNTDOWN;i++) peer.advance(0);
     for(let n=0;!local.done && n<5400;n++) {
       const now=n*1000/game.FPS;
       if(n%17===0) {
         for(let seat=0;seat<4;seat++) {
           const phase=n/17+seat*2;
-          hub.tilt(seat,directions[phase%directions.length]);
-          hub.set('primary'+seat,seat,phase%5<3?game.ACTION:0);
-          hub.set('trick'+seat,seat,g.prank && phase%11===4?game.TRICK:0);
+          const hub=devices[seat];
+          hub.tilt(directions[phase%directions.length]);
+          hub.set('primary',phase%5<3?game.ACTION:0);
+          hub.set('trick',g.prank && phase%11===4?game.TRICK:0);
         }
       }
-      const controls=hub.scan(false,g.steer);
+      const controls=devices.map(hub=>hub.scan(false,g.steer));
       if(n%17===0) controls.forEach((cmd,i)=>peer.input(i,{type:'input',run:host.state.run,...cmd},now));
       game.step(local,controls);
       peer.advance(now);

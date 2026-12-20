@@ -95,7 +95,7 @@ def beach_touch(browser):
         fits(page)
         for key,axis,sign in [(8,"y",-1),(16,"y",1),(1,"x",-1),(2,"x",1)]:
             before=page.evaluate("board.players[0]."+axis)
-            point=stick_point(page,0,sign if axis=="x" else 0,sign if axis=="y" else 0)
+            point=stick_point(page,sign if axis=="x" else 0,sign if axis=="y" else 0)
             page.touchscreen.tap(point["x"],point["y"])
             page.evaluate("advance(40)")
             after=page.evaluate("board.players[0]."+axis)

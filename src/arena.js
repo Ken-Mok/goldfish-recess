@@ -32,7 +32,6 @@ const Arena = (() => {
   // Highlight the lane on this screen's own background once. Targets,
   // question panels and characters are then drawn in front of it.
   function markLane(base,id,seat) {
-    if(seat===undefined) return;
     const p=new Pen(base);
     const row=id==='music',top=124;
     if(!row && id!=='memory' && id!=='math') return;
@@ -242,8 +241,7 @@ const Arena = (() => {
       }
     }
     const sorted=s.players.slice().sort((a,b)=>a.y-b.y);
-    // Each phone sees its own collector in front when feet overlap.
-    // Leave both the simulation order and the shared screen untouched.
+    // Show the local collector in front without changing simulation order.
     const me=s.players[p.viewer];
     if(me) {
       sorted.splice(sorted.indexOf(me),1);
@@ -450,11 +448,9 @@ const Arena = (() => {
     for(const q of s.players) {
       for(let y=7;y<q.y-14;y+=9) p.rect(q.x,y,1,3,dark[q.i]+'b5');
     }
-    if(p.viewer!==undefined) {
-      const q=s.players[p.viewer];
-      for(let y=4;y<q.y-18;y+=10) {
-        p.rect(q.x-2,y,5,7,ink);p.rect(q.x-1,y+1,3,5,gold);
-      }
+    const me=s.players[p.viewer];
+    for(let y=4;y<me.y-18;y+=10) {
+      p.rect(me.x-2,y,5,7,ink);p.rect(me.x-1,y+1,3,5,gold);
     }
     for(const o of s.objects) {
       stamp(p,o.gold?'goldBalloon':'balloon',o.x,o.y,29);
@@ -611,20 +607,6 @@ const Arena = (() => {
   function memoryBoard(p,s,seat) {
     const reveal=s.phase==='reveal',ready=s.phase==='play';
     const row=s.patterns?.[seat]||s.sequence,len=row.length;
-    if(s.patterns && seat===undefined) {
-      for(const [i,pattern] of s.patterns.entries()) {
-        const x=63+i*86;
-        box(p,x-41,47,82,49,'#133e42',4,colors[i]);
-        tag(p,i,x,54,true);
-        if(reveal) for(const [j,key] of pattern.entries()) {
-          action(p,key,x+(j-(len-1)/2)*12.5,79,5);
-        } else if(!ready && s.display>=0) action(p,pattern[s.display],x,78,13);
-        else p.text(ready?'？':'…',x,79,16,pale[i]);
-      }
-      const progress=s.display>=0?(s.display+1)+' / '+len:'';
-      p.text(ready?'各自照次序撳，答完先揭曉':reveal?'上面係答案，下面係你揀嘅圖案':'望自己嗰格　'+progress,192,106,12,cream);
-      return;
-    }
     if(s.patterns) tag(p,seat,105,31,true);
     for(let i=0;i<len;i++) {
       const x=192+(i-(len-1)/2)*49;
@@ -729,13 +711,13 @@ const Arena = (() => {
     memory:[classroom,chalk],math:[classroom,chalk],music:[stage,rhythm]
   };
   class Screen {
-    constructor(canvas,s,order,seat,viewer) {
+    constructor(canvas,s,order,seat=0) {
       this.p=new Pen(canvas);
-      this.p.viewer=viewer;
+      this.p.viewer=seat;
       this.seat=seat;
       this.order=order.slice();
-      this.art=renderers[s.id][0](viewer);
-      if(!s.game.bounds) markLane(this.art.base,s.id,viewer);
+      this.art=renderers[s.id][0](seat);
+      if(!s.game.bounds) markLane(this.art.base,s.id,seat);
       this.paint=renderers[s.id][1];
     }
     draw(s) {

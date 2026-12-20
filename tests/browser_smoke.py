@@ -88,8 +88,8 @@ def press_gamepad(page, n):
     }""",n)
 
 
-def stick_point(page, seat, x, y, finger=1):
-    box = page.locator(f'.stick[data-seat="{seat}"]').bounding_box(timeout=3000)
+def stick_point(page, x, y, finger=1):
+    box = page.locator('.stick').bounding_box(timeout=3000)
     return {"x": box["x"]+box["width"]*(.5+.4*x), "y": box["y"]+box["height"]*(.5+.4*y), "id": finger}
 
 
@@ -113,8 +113,8 @@ def solo_lights_stick(browser, file):
     assert page.locator(".score.mine span").inner_text()=="1P 你"
     assert sorted(page.locator(".pad [data-bit]").evaluate_all("els=>els.map(el=>+el.dataset.bit)"))==[4,32]
     assert page.evaluate("board.phase==='green'")
-    centre=stick_point(page,0,0,0)
-    end=stick_point(page,0,.8,.6)
+    centre=stick_point(page,0,0)
+    end=stick_point(page,.8,.6)
     page.mouse.move(centre["x"],centre["y"])
     page.mouse.down()
     page.mouse.move(end["x"],end["y"])
@@ -139,15 +139,30 @@ def run_party(browser, file):
     fits(page)
     mute(page)
     assert page.locator("#sound").get_attribute("aria-label") == "開聲"
+    assert page.locator("#main-menu button").all_inner_texts()==["一個人玩","連機對戰"]
+    assert not page.locator('#party,[data-act="party"],[data-act="humans"]').count()
+    assert "同機" not in page.locator('meta[name="description"]').get_attribute("content")
     click(page, "help")
+    assert "同機" not in page.locator("#dialog").inner_text()
+    assert page.locator(".key-list>div").count()==1
+    assert page.locator(".key-list kbd").all_inner_texts()==["W A S D","空白","E"]
     page.keyboard.press("Escape")
     page.keyboard.press("ArrowUp")
     page.keyboard.press("Enter")
-    assert page.locator("#dialog-title").inner_text()=="同機多人"
-    click(page, "humans",'[data-value="4"]')
-    assert not page.locator('[data-act="difficulty"]').count()
-    click(page, "swap",'[data-value="2"]')
+    assert page.locator("#dialog-title").inner_text()=="連機對戰"
+    page.keyboard.press("Escape")
+    page.keyboard.press("Enter")
+    assert page.locator("#dialog-title").inner_text()=="一個人玩"
+    assert page.locator('[data-act="difficulty"]').count()==3
+    assert not page.locator('[data-act="humans"]').count()
+    page.evaluate("""() => {
+        const draw=Arena.Screen.prototype.draw;
+        Arena.Screen.prototype.draw=function(s){window.board=s;return draw.call(this,s)};
+    }""")
+    page.locator('.person').nth(2).focus()
+    page.keyboard.press("Enter")
     assert page.locator(".person").first.inner_text().endswith("波仔")
+    assert page.locator('.person[aria-pressed="true"]:focus').count()==1
     click(page, "count",'[data-value="15"]')
     click(page, "begin")
     games = set()
@@ -157,6 +172,9 @@ def run_party(browser, file):
         games.add(page.locator(".intro-heading h3").inner_text())
         page.keyboard.press("Enter")
         fits(page)
+        assert page.locator(".pad").count()==1
+        assert page.locator(".score").count()==4
+        assert page.evaluate("board.players.map(p=>p.cpu)")==[False,True,True,True]
         if n == 0:
             page.keyboard.press("Escape")
             assert page.locator("#dialog-title").inner_text() == "暫停中"
@@ -164,10 +182,10 @@ def run_party(browser, file):
             click(page, "resume")
             assert page.locator("#count").inner_text() == "3"
         page.evaluate("advance(2800)")
-        for code in ["a", "l", "ArrowUp", "w", "t"]:
+        for code in ["a", "ArrowUp", "Space"]:
             page.keyboard.down(code)
         page.evaluate("advance(200)")
-        for code in ["a", "l", "ArrowUp", "w", "t"]:
+        for code in ["a", "ArrowUp", "Space"]:
             page.keyboard.up(code)
         remaining = page.locator("#time").inner_text()
         if page.locator(".timer.bombs").count():
@@ -209,8 +227,11 @@ def run_party(browser, file):
 def run_practice(browser, file, size=(390,844)):
     page, errors=make_page(browser,file,*size,touch=True)
     mute(page)
-    page.locator('[data-act="party"]').tap()
-    click(page, "humans",'[data-value="4"]')
+    click(page, "solo")
+    page.evaluate("""() => {
+        const draw=Arena.Screen.prototype.draw;
+        Arena.Screen.prototype.draw=function(s){window.board=s;return draw.call(this,s)};
+    }""")
     fits(page)
     click(page, "practice")
     fits(page)
@@ -220,17 +241,21 @@ def run_practice(browser, file, size=(390,844)):
     page.evaluate("advance(2300)")
     fits(page)
     cdp=page.context.new_cdp_session(page)
-    points=[stick_point(page,i,-1 if i==0 else 1,0,i+1) for i in range(4)]
+    assert page.locator(".pad").count()==page.locator(".stick").count()==1
+    points=[stick_point(page,-1,0,1),stick_point(page,1,0,2)]
     cdp.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":points})
     page.evaluate("advance(420)")
-    assert page.locator(".stick.tilted").count()==4
+    assert page.locator(".stick.tilted").count()==1
+    assert page.evaluate("board.players[0].dir")<0
     cdp.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})
     page.evaluate("advance(140)")
     assert page.locator(".stick.tilted").count()==0
-    scores=[int(n) for n in page.locator(".score strong").all_inner_texts()]
-    assert min(scores)>=1, scores
+    # A computer's bigger score must never become this device's record.
+    page.evaluate("board.players[1].score=500")
     page.evaluate("advance(41000)")
     assert page.locator("#dialog-title").inner_text()=="練習成績"
+    own=page.evaluate("board.players[0].score")
+    assert own<page.evaluate("board.players[1].score")
     fits(page)
     click(page,"launch")
     page.evaluate("advance(3000); window.dispatchEvent(new Event('blur'))")
@@ -238,10 +263,10 @@ def run_practice(browser, file, size=(390,844)):
     click(page,"home")
     click(page,"records")
     assert page.locator(".book-totals b").first.inner_text()=="0"
-    assert int(page.locator(".tile small").first.inner_text().split()[0])>=max(scores)
+    assert int(page.locator(".tile small").first.inner_text().split()[0])==own
     assert not errors, errors
     page.close()
-    print(file, size, "four simultaneous touch inputs, replay, blur and exit")
+    print(file, size, "one touch controller, personal record, replay, blur and exit")
 
 
 def run_solo(browser, file):
@@ -314,7 +339,7 @@ def beach_controls(browser):
     page.evaluate("window.pads=[{axes:[0,1],buttons:[]}];advance(400);window.pads=[];advance(20)")
     assert page.evaluate("state.players[0].y")>y
     cdp=page.context.new_cdp_session(page)
-    buttons=[stick_point(page,0,.7071,-.7071)]
+    buttons=[stick_point(page,.7071,-.7071)]
     cdp.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":buttons})
     page.evaluate("advance(540)")
     assert page.evaluate("state.players[0].hasBall")
@@ -324,11 +349,11 @@ def beach_controls(browser):
     page.evaluate("advance(100)")
     assert page.evaluate("state.throws.length===1 && !state.players[0].hasBall")
     # One thumb can steer on a diagonal and slide to the other direction.
-    point=stick_point(page,0,-.6,.8)
+    point=stick_point(page,-.6,.8)
     cdp.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[point]})
     page.evaluate("advance(35)")
     assert page.evaluate("Math.abs(state.players[0].dir+.6)<.026 && Math.abs(state.players[0].dy-.8)<.026")
-    point=stick_point(page,0,-.6,-.8)
+    point=stick_point(page,-.6,-.8)
     page.evaluate("document.addEventListener('pointermove',()=>window.moved=true,{once:true})")
     cdp.send("Input.dispatchTouchEvent",{"type":"touchMove","touchPoints":[point]})
     page.wait_for_function("()=>window.moved",polling=5,timeout=2000)
@@ -346,64 +371,43 @@ def flight_controls(browser):
         const draw=Arena.Screen.prototype.draw;
         Arena.Screen.prototype.draw=function(s){window.board=s;return draw.call(this,s)};
     }""")
-    click(page, "party")
-    click(page, "humans", '[data-value="4"]')
+    click(page, "solo")
     click(page, "practice")
     click(page, "choose", '[data-id="flight"]')
     assert "↑" not in page.locator(".panel-brief").inner_text()
+    assert page.locator(".key-list>div").count()==1
     click(page, "launch")
     page.evaluate("advance(2300)")
     fits(page)
-    assert page.locator('[data-bit="8"]').count() == 0
-    assert page.locator('[data-bit="16"]').count() == 4
+    assert page.locator('[data-bit="8"]').count()==0
+    assert page.locator('[data-bit="16"]').count()==1
     page.locator('.seat-0 [data-bit="16"]').hover()
     page.mouse.down()
-    page.keyboard.down("u")
-    page.keyboard.down("ArrowUp")
-    page.keyboard.down("h")
     page.evaluate("advance(100)")
-    assert page.evaluate("""() => {
-        const [a,b,c,d] = board.players;
-        return a.dy === 1 && b.vy < 0 && c.vy > 0 && d.dir === 1;
-    }""")
+    assert page.evaluate("board.players[0].dy===1")
     page.mouse.up()
-    page.evaluate("advance(100)")
-    assert page.evaluate("board.players[0].dy === 0")
-    assert not errors, errors
-    page.context.close()
-    print("Four pilots can dive, flap and fly forward independently. Up has no effect.")
-
-
-def sealed_choices(browser):
-    results=[]
-    for key in ["a","d"]:
-        page,errors=make_page(browser,"index.html",740,390,touch=True)
-        mute(page)
-        click(page,"party")
-        click(page,"humans",'[data-value="4"]')
-        click(page,"practice")
-        click(page,"choose",'[data-id="memory"]')
-        page.evaluate("Math.random=()=>.222")
-        click(page,"launch")
-        page.evaluate("advance(4700)")
-        field="document.getElementById('field').toDataURL()"
-        before=page.evaluate(field)
+    for key in ("u","h","j","ArrowUp"):
         page.keyboard.down(key)
-        page.evaluate("advance(90)")
-        draft=page.evaluate(field)
-        keys=page.locator(".pad-key.held").count()
-        page.keyboard.up(key)
-        page.evaluate("advance(3100)")
-        reveal=page.evaluate(field)
-        results.append((before,draft,reveal,keys))
-        assert not errors,errors
-        page.context.close()
-    left,right=results
-    assert left[0]==right[0], "Seeded boards should start identically"
-    assert left[1]==right[1], "The answer is visible before the reveal"
-    assert left[3]==right[3]==0, "A key highlight reveals a shared answer"
-    assert left[2]!=right[2], "The answers should become visible at the reveal"
-    print("Shared memory choices look identical until the reveal.")
+    page.evaluate("""window.pads=[{axes:[0,0],buttons:[]},{axes:[1,0],buttons:[{pressed:true}]}];
+        advance(100)""")
+    assert page.evaluate("board.players[0].dy===0 && !board.players[0].dir && board.players[0].vy>0")
+    assert not page.locator(".pad-key.held").count()
+    page.keyboard.down("d")
+    page.keyboard.down("Space")
+    page.evaluate("advance(100)")
+    assert page.evaluate("board.players[0].dir===1 && board.players[0].vy<0")
+    assert not errors,errors
+    page.context.close()
+    print("One pilot can steer, dive and flap. Extra keyboard layouts and gamepads have no effect.")
+
+
+def incoming(page):
+    # Put the local player under an attack without needing another person on this device.
+    page.evaluate("""() => {
+        const [target,source]=board.players;
+        target.incoming={from:1,origin:source.x,originY:source.y,aim:target.x,aimY:target.y,start:board.tick};
+        advance(35);
+    }""")
 
 
 def prank_controls(browser):
@@ -413,8 +417,8 @@ def prank_controls(browser):
         const draw=Arena.Screen.prototype.draw;
         Arena.Screen.prototype.draw=function(s){window.board=s;draw.call(this,s)};
     }""")
-    click(page,"party")
-    click(page,"humans",'[data-value="4"]')
+    click(page,"solo")
+    click(page,"difficulty",'[data-value="0"]')
     click(page,"practice")
     games=page.evaluate("Recess.catalog.filter(g=>g.prank).map(g=>g.id)")
     assert len(games)==12
@@ -424,7 +428,7 @@ def prank_controls(browser):
         click(page,"launch")
         page.evaluate("advance(2400);while(board.phase==='show') advance(50)")
         fits(page)
-        assert page.locator(".prank-key").count()==4
+        assert page.locator(".prank-key").count()==1
         if i%3==0:
             press_gamepad(page,1)
         elif i%3==1:
@@ -432,13 +436,14 @@ def prank_controls(browser):
         else:
             page.locator(".seat-0 .prank-key").tap()
         page.evaluate("advance(100)")
-        assert page.evaluate("board.players[1].incoming?.from")==0,game
-        shield=page.locator(".seat-1 .prank-key")
+        assert page.evaluate("board.players.some(p=>p.cpu && p.incoming?.from===0)"),game
+        incoming(page)
+        shield=page.locator(".prank-key")
         assert shield.get_attribute("data-state")=="defend",game
-        assert "擋" in page.locator("#tag-1").inner_text()
+        assert "擋" in shield.inner_text()
         shield.tap()
         page.evaluate("advance(120)")
-        assert page.evaluate("board.players[1].reaction")=="block",game
+        assert page.evaluate("board.players[0].reaction")=="block",game
         assert page.locator(".seat-0 .prank-key").get_attribute("data-state")=="charging"
         page.evaluate("advance(100000)")
         click(page,"pick")
@@ -456,8 +461,8 @@ def run_tricks(browser):
             const draw=Arena.Screen.prototype.draw;
             Arena.Screen.prototype.draw=function(s){window.board=s;draw.call(this,s);};
         }""")
-        click(page,"party")
-        click(page,"humans",'[data-value="4"]')
+        click(page,"solo")
+        click(page,"difficulty",'[data-value="0"]')
         click(page,"practice")
         click(page,"choose",f'[data-id="{game}"]')
         click(page,"launch")
@@ -466,16 +471,17 @@ def run_tricks(browser):
         page.locator('.pad.seat-0 .action-key').tap()
         page.evaluate("advance(120)")
         assert page.locator('.pad.seat-0 .action-key').get_attribute("data-state")=="charging"
-        assert page.evaluate("board.players[1].incoming.from")==0
+        assert page.evaluate("board.players.some(p=>p.cpu && p.incoming?.from===0)")
+        incoming(page)
         if game=="dragon":
-            button=page.locator('.pad.seat-1 .action-key')
+            button=page.locator('.pad.seat-0 .action-key')
             assert button.get_attribute("data-state")=="defend"
             button.tap()
         else:
-            page.keyboard.down("l")
+            page.keyboard.down("d")
         page.evaluate("advance(920)")
-        page.keyboard.up("l")
-        result=page.evaluate("board.players[1].reaction")
+        page.keyboard.up("d")
+        result=page.evaluate("board.players[0].reaction")
         assert result==("block" if game=="dragon" else "dodge"),result
         page.evaluate("advance(3800)")
         action=page.locator('.pad.seat-0 .action-key')
@@ -501,6 +507,7 @@ if __name__=="__main__":
         browser=p.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         try:
             solo_lights_stick(browser,"index.html")
+            solo_lights_stick(browser,"dist/goldfish-recess.html")
             run_party(browser,"index.html")
             run_party(browser,"dist/goldfish-recess.html")
             run_practice(browser,"dist/goldfish-recess.html")
@@ -510,6 +517,5 @@ if __name__=="__main__":
             prank_controls(browser)
             beach_controls(browser)
             flight_controls(browser)
-            sealed_choices(browser)
         finally:
             browser.close()

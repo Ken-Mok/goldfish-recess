@@ -4,7 +4,7 @@
 
 **[Play in your browser](https://goldfish-recess.vercel.app/)** · [Download the game as a ZIP](https://github.com/Ken-Mok/goldfish-recess/archive/refs/heads/main.zip)
 
-Play 15 Cantonese mini-games with four original classmates at a seaside school. Play solo, share a keyboard with up to three friends, or join a room on separate devices.
+Play 15 Cantonese mini-games with four original classmates at a seaside school. Play solo against three computer classmates or join a room for two to four people. Each person uses their own device.
 
 Scan the QR code for the title screen. Choose **一個人玩** for one player or **連機對戰** to invite friends. The QR code inside a room takes friends straight to that room.
 
@@ -29,23 +29,25 @@ Use this mode with people you trust. The host controls the simulation and report
 
 When a guest drops out during play in either mode, the game releases the joystick and buttons immediately. It waits 1.5 seconds before a computer takes over. A short reload therefore keeps the next move in the player's hands. Reload the original tab within 45 seconds to reclaim a reserved seat. The invitation contains only the room code. The rejoin key stays in tab storage. **離開房間** gives up your seat immediately. If the host leaves, another player becomes host. A direct game can keep running through a brief signaling interruption. Losing or reloading the host tab restarts just the unfinished round. In a server game, play continues.
 
-## Local and offline play
+## Solo and offline play
 
-Choose **一個人玩** to face three computer classmates. For two to four players on one device, select **同機多人** at the top left. Both setups let you select a classmate for 1P and start a party or choose **自由練習** to pick and replay a single game. You can also [build a self-contained offline file](#build-and-verify).
+Choose **一個人玩** and pick your classmate and computer difficulty. Start a party of 3, 5, 9 or 15 rounds, or use **自由練習** to choose and replay one mini-game. Both options work offline. You can also [build a self-contained offline file](#build-and-verify).
 
-Eleven games use a 360° stick. In **紙飛機穿雲**, use left, right and down from the movement column below. Up has no effect. Tap ★ once for each climb. Memory, maths and rhythm use the three prompts.
+## Controls
 
-| Seat | Movement | Action ★ | Trick or block | Three prompts, left to right | Trick with prompts |
-| --- | --- | --- | --- | --- | --- |
-| 1P | W A S D | Space | E | A, W or Space, D | S |
-| 2P | I J K L | U | O | J, I, L | K |
-| 3P | Arrows | Enter | Right Shift | Left, Up, Right | Down |
-| 4P | T F G H | R | Y | F, T, H | G |
-| 4P numpad | 8 4 5 6 | 0 | 1 | 4, 8, 6 | 5 |
+Each device has one controller in all 15 games. Your keys stay the same in a room, whichever seat you get. A gold **你** marks your character and score. The other three players remain visible.
 
-All online players use the 1P keys on their own device. Solo and online play also accept the arrow keys. On a gamepad, use the D-pad or left stick for movement, A for action and B for tricks or blocks. Local gamepads control seats in the order the browser reports. Some keyboards limit simultaneous keys. Touch or separate gamepads can help.
+| Games | Keyboard | Action | Trick or block |
+| --- | --- | --- | --- |
+| Eleven games with a 360° stick | WASD or arrow keys | Space | E where available |
+| 紙飛機穿雲 | A and D or left and right to steer, S or down to dive | Tap Space to climb | E |
+| Memory, maths and rhythm | A or left for the left prompt, D or right for the right prompt | W, up or Space for the centre prompt | S or down |
 
-**On a phone**, look for the gold **你** on the field and your score. The strip under the field shows your place in this round and a short cue. In solo play or a room, tap **手掣調位** before a round to swap the controls between hands. Your browser remembers the choice when storage is available. Friends in the same room can each choose a different layout. When several people share one device, everyone keeps a separate coloured pad and numbered character.
+In solo **紅綠燈衝刺**, you can also drag the on-screen joystick with a mouse and press Space to sprint.
+
+On a gamepad, use the D-pad or left stick for movement, A for action and B for tricks or blocks. The game uses the first connected gamepad reported by the browser.
+
+**On a phone**, the strip under the field shows your place in this round and a short cue. In solo play or a room, tap **手掣調位** before a round to swap the controls between hands. Your browser remembers the choice when storage is available. Friends in the same room can each choose a different layout.
 
 Turn the phone sideways to play with your thumbs on either side of the field. In portrait the controls sit below it. Turning the phone releases existing touches. Lift your fingers and press the new controls.
 
@@ -56,7 +58,7 @@ Turn the phone sideways to play with your thumbs on either side of the field. In
 - Follow your ticket in 小食部出餐 by running to ingredients, then go to the green counter. In 寶箱點分 keep holding at the chest and release if a skull appears.
 - Three-way answers always read left, star, right, even when the hands are swapped. In 黑板記憶王 you can see how many taps were accepted while the choices stay private until reveal.
 
-Use arrows and Enter for menus. Tab also moves through input fields and lists. Esc, P and gamepad Start pause a local round. Changing tabs also pauses local play. Online, a back button or Esc opens a leave prompt while the other players keep playing.
+Use arrows and Enter for menus. Tab also moves through input fields and lists. Esc, P and gamepad Start pause a solo round. Changing tabs also pauses solo play. Online, a back button or Esc opens a leave prompt while the other players keep playing.
 
 The [glossary](CONTEXT.md) describes scoring, ties, room ownership and personal records. The record book stays in browser storage on each device. Without storage, records last for the current page.
 
@@ -136,7 +138,7 @@ python3 -m venv .venv
 .venv/bin/python tests/online_party.py
 ```
 
-The offline check disables networking. It covers all fifteen games, four touch inputs, shared keyboards, a simulated gamepad, pausing, results and storage. The room QR check decodes screenshots of both sizes, opens the exact invitation and measures Web Audio samples before and after mute and recovery. It cannot check the hardware speakers. For a second browser engine, run `.venv/bin/python -m playwright install webkit` followed by `.venv/bin/python tests/room_qr.py --webkit`. Set `WEBKIT_PATH` to use an existing Playwright WebKit binary.
+The offline check disables networking. It checks one player and three computers in all fifteen games, keyboard and touch controls, the first connected gamepad, pausing, results and saved records. The room QR check decodes screenshots of both sizes, opens the exact invitation and measures Web Audio samples before and after mute and recovery. It cannot check the hardware speakers. For a second browser engine, run `.venv/bin/python -m playwright install webkit` followed by `.venv/bin/python tests/room_qr.py --webkit`. Set `WEBKIT_PATH` to use an existing Playwright WebKit binary.
 
 The phone checks use Chromium touch contacts, a fixed clock and multiple portrait and landscape sizes. They cover all 15 controllers, both hand preferences, a crowded beach, race labels, timed releases, defending, taps at button edges, firing while turning, cancellation, rotation and drawing at simulated 30, 60 and 120 Hz. The online touch test runs both modes with opposite hand preferences on the host and guest. It holds the guest's Ready button across another player's confirmation, counts inputs as the pointer events happen and checks for visible movement between network boards. The four-player smoke test verifies the lane painted for each guest. The moves test checks the guest's joystick angle and release on every screen.
 

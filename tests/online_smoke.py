@@ -74,6 +74,7 @@ def check_title(page, code=None):
     wait(page,'#main-menu [data-act="solo"]')
     assert page.locator("#title-art").is_visible()
     assert page.locator("#main-menu button").count()==2
+    assert not page.locator('#party,[data-act="party"],[data-act="humans"]').count()
     assert page.locator('#main-menu [data-act="solo"]').inner_text()=="一個人玩"
     online=page.locator('#main-menu [data-act="online"]')
     assert online.inner_text().startswith("連機對戰")

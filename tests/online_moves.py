@@ -132,7 +132,7 @@ def play(browser,url,server=False):
         assert "慢一半" in second.locator(".play-hint").inner_text()
         assert second.locator(".action-key").get_attribute("data-tone")!="wait"
         session=second.context.new_cdp_session(second)
-        gesture(session,"Start",stick_point(second,0,.8,-.6),point(second,4,2))
+        gesture(session,"Start",stick_point(second,.8,-.6),point(second,4,2))
         host.wait_for_function("() => report.climbed",timeout=3000)
         second.wait_for_function("() => report.recovered")
         gesture(session,"End")
@@ -151,7 +151,7 @@ def play(browser,url,server=False):
         host.keyboard.press("Space")
         third.keyboard.down("ArrowUp")
         cdp=fourth.context.new_cdp_session(fourth)
-        cdp.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[stick_point(fourth,0,-.6,.8)]})
+        cdp.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[stick_point(fourth,-.6,.8)]})
         fourth.wait_for_function("() => board.players[3].y>184 && board.players[2].y<88")
         third.keyboard.up("ArrowUp")
         cdp.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})

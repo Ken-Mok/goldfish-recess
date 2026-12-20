@@ -95,6 +95,7 @@ def party(browser, url, server=False):
             host.wait_for_function("() => playing.phase==='green'")
         for i,page in enumerate(pages):
             assert page.locator(".score.mine span").inner_text() == f"{i+1}P 你"
+            assert page.locator(".pad").count()==page.locator(f".pad.seat-{i}").count()==1
             assert page.locator(".caption h2").inner_text()==title
             if title=="炸彈傳傳傳":
                 assert page.locator(".timer.bombs span").inner_text()=="炸彈"
@@ -106,7 +107,7 @@ def party(browser, url, server=False):
                 if steer:
                     assert page.locator('.stick.dive' if flight else '.stick.free').count()==1
                     x,y=page.evaluate("i=>playing.positions[i]",i)
-                    fingers.append(stick_point(page,0,.8 if x<192 else -.8,.6 if flight or y<132 else -.6))
+                    fingers.append(stick_point(page,.8 if x<192 else -.8,.6 if flight or y<132 else -.6))
                 else:
                     fingers.append(point(page,1))
                 gesture(touches[i],"Start",*fingers)

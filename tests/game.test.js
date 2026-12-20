@@ -57,42 +57,36 @@ for (const g of catalog) {
     assert.deepEqual(run(),run());
   });
 }
-test('all four keyboard layouts, solo shortcuts and simultaneous quick taps',()=>{
-  assert.deepEqual(lookup('ArrowUp',3),[2,A]);
-  assert.deepEqual(lookup('ArrowRight',1),[0,R]);
-  assert.deepEqual(lookup('Space',1),[0,A]);
-  assert.deepEqual(lookup('KeyI',2),[1,A]);
-  assert.deepEqual(lookup('KeyA',3),[0,L]);
-  assert.equal(lookup('KeyL',1),null);
-  assert.deepEqual(lookup('KeyT',4),[3,A]);
-  assert.deepEqual(lookup('KeyH',4),[3,R]);
-  assert.deepEqual(lookup('Numpad4',4),[3,L]);
-  assert.equal(lookup('KeyF',3),null);
+test('every game accepts one set of controls and ignores other keyboard layouts',()=>{
+  for(const {keys,id} of catalog) {
+    for(const key of ['KeyJ','KeyL','KeyI','KeyK','KeyU','KeyO','KeyF','KeyH','KeyT','KeyG','KeyR','KeyY',
+      'Numpad4','Numpad6','Numpad8','Numpad5','Numpad0','Numpad1','Enter','ShiftRight']) {
+      assert.equal(lookup(key,keys),0,id+' '+key);
+    }
+    const available=['KeyW','KeyA','KeyS','KeyD','KeyE','Space'].reduce((mask,key)=>mask|lookup(key,keys),0);
+    assert.equal(available,keys,id);
+    assert.equal(lookup('Space',keys),A);
+    for(const [letter,arrow] of [['A','Left'],['D','Right'],['W','Up'],['S','Down']])
+      assert.equal(lookup('Key'+letter,keys),lookup('Arrow'+arrow,keys),id);
+  }
   const hub=new Hub();
-  hub.set('k',0,L);hub.set('touch4',0,A);hub.release('touch4');
-  hub.set('t',1,R);hub.set('joy',2,A);hub.set('fourth',3,L);
-  assert.deepEqual(hub.scan(),[{held:L|A,pressed:L|A},{held:R,pressed:R},{held:A,pressed:A},{held:L,pressed:L}]);
-  assert.deepEqual(hub.scan(),[{held:L,pressed:0},{held:R,pressed:0},{held:A,pressed:0},{held:L,pressed:0}]);
+  hub.set('key',L);hub.set('touch',A);hub.release('touch');
+  assert.deepEqual(hub.scan(),{held:L|A,pressed:L|A});
+  assert.deepEqual(hub.scan(),{held:L,pressed:0});
   hub.clear();
-  assert.ok(hub.scan().every(c=>!c.held && !c.pressed));
+  assert.deepEqual(hub.scan(),{held:0,pressed:0});
 });
 test('three quick memory taps between frames keep their order, including a repeated symbol',()=>{
   const hub=new Hub();
-  for(const key of [R,R,L]) {hub.set('finger',0,key);hub.release('finger');}
-  assert.deepEqual(Array.from({length:4},()=>hub.scan(true)[0].pressed),[R,R,L,0]);
-  hub.set('finger',0,L);hub.release('finger');hub.scan();
-  assert.equal(hub.scan(true)[0].pressed,0);
+  for(const key of [R,R,L]) {hub.set('finger',key);hub.release('finger');}
+  assert.deepEqual(Array.from({length:4},()=>hub.scan(true).pressed),[R,R,L,0]);
+  hub.set('finger',L);hub.release('finger');hub.scan();
+  assert.equal(hub.scan(true).pressed,0);
 });
-test('beach layouts keep the four directions and throw separate for every keyboard seat',()=>{
+test('solo and room controls keep four directions separate from the beach throw',()=>{
   const {UP,DOWN}=require('../src/game.js'),mask=create('shells').game.keys;
-  [['KeyA','KeyD','KeyW','KeyS','Space'],['KeyJ','KeyL','KeyI','KeyK','KeyU'],
-    ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter'],['KeyF','KeyH','KeyT','KeyG','KeyR'],
-    ['Numpad4','Numpad6','Numpad8','Numpad5','Numpad0']].forEach((row,i)=>{
-    row.forEach((key,n)=>assert.deepEqual(lookup(key,4,mask),[Math.min(i,3),[L,R,UP,DOWN,A][n]],key));
-  });
-  assert.deepEqual(lookup('ArrowDown',1,mask),[0,DOWN]);
-  assert.deepEqual(lookup('ArrowUp',1,mask),[0,UP]);
-  assert.deepEqual(lookup('ArrowUp',1,7),[0,A]);
+  assert.deepEqual(['KeyA','KeyD','KeyW','KeyS','Space'].map(key=>lookup(key,mask)),[L,R,UP,DOWN,A]);
+  assert.equal(lookup('ArrowUp',7),A);
 });
 test('beach movement uses both axes at a fixed speed and only collects nearby shells',()=>{
   const {UP,DOWN}=require('../src/game.js');

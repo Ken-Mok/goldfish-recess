@@ -8,28 +8,28 @@
   const campus=new Scenery.Home($('campus'));
   const title=new Pixels.Pen($('title-art'));
   const hub=new Controls.Hub(controlChanged);
-  const padKeys=Array.from({length:SEATS},()=>[]);
+  const padKeys=[];
   const contacts=new Map();
   function clearControls() {
     for(const touch of contacts.values()) if(touch.stick) drawStick(touch.el,null);
     contacts.clear();hub.clear();
-    for(const keys of padKeys) for(const {el} of keys) el.classList.remove('held');
+    for(const {el} of padKeys) el.classList.remove('held');
   }
-  function controlChanged(seat) {
+  function controlChanged() {
     if(!isInGame()) return;
-    const held=hub.held(seat,round.game.steer);
-    for(const {el,bit} of padKeys[seat]) el.classList.toggle('held',!!(held&bit));
+    const held=hub.held(round.game.steer);
+    for(const {el,bit} of padKeys) el.classList.toggle('held',!!(held&bit));
     // A guest can turn or fire between two display frames. Send the edge
     // while handling the event, without waiting for requestAnimationFrame.
-    if(net && stage==='play') net.control(readInputs()[0],performance.now());
+    if(net && stage==='play') net.control(readInput(),performance.now());
   }
-  function readInputs() {
+  function readInput() {
     return hub.scan(round.id==='memory' && round.phase==='play',round.game.steer);
   }
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const touch=matchMedia('(pointer: coarse)');
-  const settings={humans:1,count:3,difficulty:1,order:[0,1,2,3]};
-  let isPractice=false,stage='home',audio=true,keyboard=false,pads=0,storageOK=true,leftHand=false;
+  const settings={count:3,difficulty:1,order:[0,1,2,3]};
+  let isPractice=false,stage='home',audio=true,keyboard=false,hasGamepad=false,storageOK=true,leftHand=false;
   let series=[],turn=0,stars=Array(SEATS).fill(0),round,renderer,phoneGuide,bests=[],roundPrizes=[];
   let elapsed=0,carry=0,lastFrame=0,lastPaint=-1,celebrateUntil=0;
   const version='goldfish-recess.v1';
@@ -41,19 +41,16 @@
   };
   const descriptions=['輕鬆','普通','高手'];
   let wasPlaying='play',net=null,localOrder=null,dirty=false,moveAt=Infinity,lastRecorded='';
-  const padCount=()=>net?1:settings.humans;
-  // Solo traffic lights always use the same draggable stick, even on a hybrid device.
-  const overlayPad=game=>touch.matches || (game.id==='lights' && !net && settings.humans===1);
-  const personalPad=game=>overlayPad(game) && padCount()===1;
+  // Solo Traffic Lights also offers a draggable joystick on desktop and hybrid devices.
+  const overlayPad=game=>touch.matches || (!net && game.id==='lights');
   function instructions(game) {
-    if(!personalPad(game)) return game;
+    if(!overlayPad(game)) return game;
     const guide=Phone.instructions(game);
     if(!touch.matches && game.id==='lights') guide.rule+='金幣 1 分，大金幣 3 分。';
     return guide;
   }
-  // A shared screen has no single viewer. A guest controls a local input
-  // slot of zero, but only their assigned room seat is theirs on the board.
-  const mySeat=()=>net?.seat??(personalPad(round.game)?0:undefined);
+  // Solo always controls the first seat. A room assigns a seat to this device.
+  const mySeat=()=>net?.seat??0;
   const isInGame=()=>stage==='play'||stage==='countdown';
   function loadBook() {
     try {
@@ -74,7 +71,7 @@
   const button=(act,text,kind='',picture='',attrs='')=>
     '<button type="button" data-act="'+act+'" class="arcade-btn '+kind+'" '+attrs+'>'+(picture?icon(picture):'')+'<span>'+text+'</span></button>';
   function playerTag(i) {
-    if(!net) return i<settings.humans?(i+1)+'P':'電腦';
+    if(!net) return i===0?'1P':'電腦';
     if(net.seat===i) return (i+1)+'P 你';
     return net.room.members[i]==='here'?(i+1)+'P':'電腦';
   }
@@ -129,9 +126,9 @@
     decorateTool('expand',full?'shrink':'expand',full?'退出全螢幕':'全螢幕');
   }
   function helpLine() {
-    $('menu-help').innerHTML=pads?
+    $('menu-help').innerHTML=hasGamepad?
       '<span><kbd>十字掣</kbd> 揀選</span><span><kbd>A</kbd> 確定</span>':
-      touch.matches?'<span>同機 1 至 4 人　連機 2 至 4 人</span>':
+      touch.matches?'<span>單人挑戰　連機 2 至 4 人</span>':
       '<span><kbd>↑</kbd><kbd>↓</kbd> 選擇</span><span><kbd>Enter</kbd> 確認</span>';
   }
   const rooms=roomPanels({panel,button,icon,avatar,descriptions,decorate,focus});
@@ -147,7 +144,6 @@
     const invitation=Online.valid(code)?'<small>加入房間 '+code+'</small>':'';
     $('main-menu').innerHTML=button('solo','一個人玩','primary','start')+
       button('online','連機對戰'+invitation,'network','network');
-    $('party').innerHTML=icon('gamepad')+'同機多人';
     decorateTool('help','book','玩法說明');
     decorateTool('records','trophy','成績冊');
     decorate(home);decorate($('tools'));soundIcon();fullIcon();helpLine();
@@ -175,15 +171,12 @@
   }
   function setup(start='') {
     isPractice=false;
-    const {humans,difficulty,count,order}=settings;
-    const solo=humans===1;
-    const people=order.map((who,i)=>'<button type="button" data-act="swap" data-value="'+i+'" class="person" style="--shirt:'+uniforms[who].main+';--tint:'+uniforms[who].tint+'" aria-label="'+names[who]+'，'+playerTag(i)+'，同 '+(i?'1P':'2P')+' 調位">'+
+    const {difficulty,count,order}=settings;
+    const people=order.map((who,i)=>'<button type="button" data-act="swap" data-value="'+i+'" class="person" style="--shirt:'+uniforms[who].main+';--tint:'+uniforms[who].tint+'" aria-label="'+names[who]+'，'+(i?'揀呢個角色':'你嘅角色')+'" aria-pressed="'+(i===0)+'">'+
       '<span class="tag">'+playerTag(i)+'</span>'+avatar(i)+'<span>'+names[who]+'</span></button>').join('');
-    panel('setup',solo?'一個人玩':'同機多人',
-      (solo?'':group('玩家人數','humans',[2,3,4],humans,['2 人','3 人','4 人']))+
-      '<div class="roster"><div class="players">'+people+'</div><p class="subtle">'+
-      (solo?'撳角色揀你想做邊個，其餘三位由電腦控制。':'撳其他角色就可以同 1P 調位')+'</p></div>'+
-      (humans<SEATS?group('電腦難度','difficulty',[0,1,2],difficulty,descriptions):'')+
+    panel('setup','一個人玩',
+      '<div class="roster"><div class="players">'+people+'</div><p class="subtle">撳角色揀你想做邊個，其餘三位由電腦控制。</p></div>'+
+      group('電腦難度','difficulty',[0,1,2],difficulty,descriptions)+
       group('比賽關數','count',rounds,count,rounds.map(x=>x+' 關'))+
       '<div class="actions">'+button('begin','開始派對','primary','start')+button('practice','自由練習','','gamepad')+'</div>',
       {back:'home',start});
@@ -200,29 +193,31 @@
   }
   function records() {
     panel('records','成績冊','<div class="book-totals"><span>完成派對 <b>'+book.played+'</b> 場</span><span>我嘅冠軍 <b>'+book.won+'</b> 次</span></div>'+
-      gameTiles(false)+'<p class="subtle">'+(storageOK?'同機記低玩家最高分，連線只計你自己。':'瀏覽器未能儲存，今次關閉遊戲後紀錄會消失。')+'</p>',
+      gameTiles(false)+'<p class="subtle">'+(storageOK?'呢部機會記低你每關嘅最高分。':'瀏覽器未能儲存，今次關閉遊戲後紀錄會消失。')+'</p>',
       {back:'home',wide:true});
   }
-  function keyGuide(humans=SEATS,mask=7|Recess.TRICK) {
+  function keyGuide(mask=Recess.LEFT|Recess.RIGHT|Recess.UP|Recess.DOWN|Recess.ACTION|Recess.TRICK) {
     if(touch.matches) return '';
-    const bits=Controls.layout(mask);
+    const bits=Controls.layout(mask),keys=Controls.labels;
+    const seat='<b>'+(mySeat()+1)+'P</b>';
     if(mask&Recess.DOWN) {
-      const movement=[2,0,3,1].filter(n=>bits[n]&mask);
-      return '<div class="key-list four-way'+(mask&Recess.TRICK?' moving-pranks':'')+'">'+Controls.labels.slice(0,humans).map((keys,i)=>
-        '<div><b>'+((net?net.seat:i)+1)+'P</b><span><kbd>'+movement.map(n=>keys[n]).join(' ')+'</kbd> 移動</span><span><kbd>'+keys[4]+'</kbd> ★</span>'+(mask&Recess.TRICK?'<span><kbd>'+keys[5]+'</kbd> 整</span>':'')+'</div>').join('')+'</div>';
+      const movement=[2,0,3,1].filter(n=>bits[n]&mask).map(n=>keys[n]).join(' ');
+      return '<div class="key-list four-way'+(mask&Recess.TRICK?' moving-pranks':'')+'"><div>'+seat+
+        '<span><kbd>'+movement+'</kbd> 移動</span><span><kbd>'+keys[4]+'</kbd> ★</span>'+
+        (mask&Recess.TRICK?'<span><kbd>'+keys[5]+'</kbd> 整</span>':'')+'</div></div>';
     }
-    return '<div class="key-list'+(mask&Recess.TRICK?' with-prank':'')+'">'+Controls.labels.slice(0,humans).map((keys,i)=>
-      '<div><b>'+((net?net.seat:i)+1)+'P</b> '+bits.map((bit,n)=>'<span '+(mask&bit?'':'class="unused"')+'><kbd>'+keys[n]+'</kbd> '+['左','右','★','整'][n]+'</span>').join('')+'</div>').join('')+'</div>';
+    return '<div class="key-list'+(mask&Recess.TRICK?' with-prank':'')+'"><div>'+seat+
+      bits.map((bit,n)=>'<span><kbd>'+keys[n]+'</kbd> '+['左','右','★','整'][n]+'</span>').join('')+'</div></div>';
   }
   function help() {
     const guide=touch.matches?
-      '<p>推搖桿移動，推得愈遠行得愈快。見「你」就係自己。每關開始前可以撳「手掣調位」交換左右手。</p>'+
-      '<p>同機玩就用自己顏色嘅手掣。撳頂部嘅暫停掣可以唞一唞。</p>':
-      '<p>方向鍵或 WASD 移動，空白鍵出招，E 整蠱。答題同節拍用左右、空白鍵同 S。手掣用十字掣、A 同 B。同機撳 Esc 暫停。</p>';
+      '<p>推搖桿移動，推得愈遠行得愈快。每關開始前可以撳「手掣調位」交換左右手。單人玩嗰陣可以撳暫停唞一唞。</p>':
+      '<p>亦可以用方向鍵移動。記憶、計數同節拍關用 ←、空白鍵、→ 揀答案，撳 S 整蠱。手掣用十字掣、A 同 B。單人玩撳 Esc 暫停。</p>';
     panel('help','玩法說明',
-      '<div class="copy"><h3>一至四人同機玩</h3><p>每關玩唔同遊戲，電腦會補位。頭四名分別有 4、3、2、1 粒星。同分同名次，最後最多星就贏！</p></div>'+
-      keyGuide()+'<div class="copy"><p>「整」會瞄準高分對手。變紅就撳「擋」，回氣緊都擋到！</p>'+
-      guide+'<p>揀「連機對戰」開房。朋友掃房間 QR Code，或者開邀請連結再揀「連機對戰」就入到房。</p></div>'+
+      '<div class="copy"><h3>一個人玩</h3><p>同三位電腦同學比賽，或者揀「自由練習」專心玩一關。金黃色「你」就係自己。</p>'+
+      '<h3>連機對戰</h3><p>2 至 4 人，每人用自己部機。開房後，朋友可以掃房間 QR Code，或者開邀請連結再揀「連機對戰」。空位由電腦補上。</p></div>'+
+      keyGuide()+'<div class="copy">'+guide+'<p>「整」會瞄準高分對手。變紅就撳「擋」，回氣緊都擋到！</p>'+
+      '<p>每關頭四名分別有 4、3、2、1 粒星。同分同名次，最後最多星就贏！</p></div>'+
       '<div class="actions">'+button('home','知道喇','primary')+'</div>',{back:'home'});
   }
   function begin(gameId) {
@@ -254,52 +249,47 @@
     const cta=info?help.actions+button('ready-room',ready?'等緊朋友…':'準備好','primary',help.hint?'':'start',
       ready||help.hint?'disabled':''):button('launch','準備好','primary','start');
     const keys=[];
-    if(g.keys&Recess.LEFT) keys.push(overlayPad(g) && g.steer?
-      (g.keys&Recess.UP?'360° 搖桿移動':'搖桿'+g.moveLabel):g.moveLabel||'左右移動');
+    if(g.keys&Recess.LEFT) keys.push(g.moveLabel||'左右移動');
     if(['music','math','memory'].includes(id)) keys[0]='左、右揀選';
     if(g.keys&Recess.ACTION) keys.push('★ '+g.action);
     panel('brief',heading,'<div class="intro-heading">'+icon(g.icon)+'<h3>'+g.title+'</h3></div>'+
       '<div class="brief-rules"><p>'+g.rule+'</p><p>'+g.tip+'</p>'+prankGuide(g)+'</div>'+
-      (personalPad(g)?Phone.preference(g,leftHand):'<div class="instructions">'+keys.join('　·　')+'</div>')+keyGuide(padCount(),g.keys)+
+      (overlayPad(g)?Phone.preference(g,leftHand):'<div class="instructions">'+keys.join('　·　')+'</div>')+keyGuide(g.keys)+
       (info?'<p class="ready-line" role="status">'+(info.rematch?'房主斷咗線，今關重玩，保留之前嘅星星。<br>':'')+
         '<span>'+status+'</span></p>':
-      touch.matches?'<p class="subtle">'+(settings.humans>1?'用返自己顏色嘅手掣。':g.glide?'向上推唔會升，想再飛高就再撳。':
+      touch.matches?'<p class="subtle">'+(g.glide?'向上推唔會升，想再飛高就再撳。':
         g.steer?'輕推慢行，推盡全速，放手就停。':'金黃色「你」就係自己。')+'</p>':
-      settings.humans===1?'<p class="subtle">單人亦可以用 '+(g.keys&Recess.UP?'方向鍵同空白鍵':g.keys&Recess.DOWN?'← ↓ → 同空白鍵':'← → 同空白鍵')+(g.prank?(g.keys&Recess.DOWN?'，E 整蠱／擋招':'，↓ 整蠱／擋招'):'')+'</p>':'')+
+      '<p class="subtle">亦可以用 '+(g.keys&Recess.UP?'方向鍵同空白鍵':g.keys&Recess.DOWN?'← ↓ → 同空白鍵':'← → 同空白鍵')+(g.prank?(g.keys&Recess.DOWN?'，E 整蠱／擋招':'，↓ 整蠱／擋招'):'')+'</p>')+
       '<div class="actions">'+cta+'</div>',
       {back:net?'exit-room':'return-brief',start:help?.actions?'.actions button:enabled':''});
   }
-  function pad(i,g) {
-    const source=net?0:i;
-    const map=Controls.labels[source];
-    const overlay=overlayPad(g);
+  function pad(i,g,overlay) {
+    const map=Controls.labels;
     const analog=overlay && g.steer;
-    const answers=personalPad(g) && Phone.answers(g);
+    const answers=overlay && Phone.answers(g);
     const free=g.steer&Recess.UP;
-    const stick=analog?'<button type="button" class="stick'+(free?' free':' dive')+'" data-seat="'+source+
-      '" aria-label="'+(i+1)+'P '+(free?'360 度搖桿':'搖桿左右移動、向下急降')+'"><span class="stick-guide" aria-hidden="true"></span>'+
+    const stick=analog?'<button type="button" class="stick'+(free?' free':' dive')+'" aria-label="'+(i+1)+'P '+(free?'360 度搖桿':'搖桿左右移動、向下急降')+'"><span class="stick-guide" aria-hidden="true"></span>'+
       '<span class="stick-arm"><span class="stick-cap"></span></span></button>':'';
     const layout=answers?[Recess.LEFT,Recess.ACTION,Recess.RIGHT,Recess.TRICK]:Controls.layout(g.keys);
     const controls=layout.map((bit,j)=>{
       if(!(g.keys&bit) || (analog&bit)) return '';
       const direction=({1:'左',2:'右',8:'上',16:'下',32:g.prank?.name})[bit]||g.action;
       const glyph=({1:'◀',2:'▶',8:'▲',16:'▼',32:'整'})[bit]||'★';
-      const secret=bit!==Recess.TRICK && !net && settings.humans>1 && ['memory','math'].includes(g.id);
       const cls=bit===Recess.ACTION?'action-key':bit===Recess.TRICK?'prank-key':'';
       const label=bit===Recess.ACTION?'<span class="action-name">'+(g.id==='shells'?'吹泡泡':g.action.split('／')[0])+'</span>':'';
       const key=overlay?'':'<span class="key-name">'+map[j]+'</span>';
-      return '<button type="button" data-bit="'+bit+'" data-seat="'+source+'" class="pad-key '+(secret?'sealed ':'')+cls+'" aria-label="'+(i+1)+'P '+direction+'"><span class="symbol">'+glyph+'</span>'+label+key+'</button>';
+      return '<button type="button" data-bit="'+bit+'" class="pad-key '+cls+'" aria-label="'+(i+1)+'P '+direction+'"><span class="symbol">'+glyph+'</span>'+label+key+'</button>';
     }).join('');
     const kind=analog?'steering':answers?'answers':g.keys&Recess.LEFT?'choice':'action';
     return '<div class="pad seat-'+i+' '+kind+'"><span>'+(i+1)+'P</span>'+stick+controls+'</div>';
   }
   function launch() {
-    round=Recess.create(series[turn],{...settings,seed:Math.random()*4294967296});
+    round=Recess.create(series[turn],{difficulty:settings.difficulty,seed:Math.random()*4294967296});
     showField();
   }
   function showField() {
     const g=round.game;
-    const overlay=overlayPad(g),guide=personalPad(g);
+    const overlay=overlayPad(g);
     elapsed=0;carry=0;clearControls();stage='countdown';
     shade.hidden=home.hidden=$('tools').hidden=true;
     match.inert=false;match.hidden=false;
@@ -309,25 +299,21 @@
       '<div class="timer"><span>時間</span><strong id="time">'+Math.ceil(g.seconds)+'</strong></div>';
     const players=round.players.map((p,i)=>'<div class="score seat-'+i+(mySeat()===i?' mine':'')+'">'+avatar(i)+
       '<div><span id="tag-'+i+'">'+scoreTag(p)+'</span><strong id="score-'+i+'">0</strong></div></div>').join('');
-    match.innerHTML='<div class="console'+(overlay?' touch-console':'')+(guide?' personal':'')+'">'+
+    match.innerHTML='<div class="console'+(overlay?' touch-console personal':'')+'">'+
       '<div class="match-tools"><div class="caption">'+icon(g.icon)+'<h2>'+g.title+'</h2><span>'+(isPractice?'練習':(turn+1)+' / '+(net?net.room.total:series.length))+'</span></div>'+
       '<div class="utilities"><button type="button" id="game-sound" class="utility" data-act="sound" aria-label="靜音"></button>'+
       '<button type="button" class="utility" id="pause" data-act="pause" aria-label="'+(net?'離開房間':'暫停')+'">'+icon(net?'back':'pause')+'</button></div></div>'+
       '<div class="screen"><div class="score-strip">'+players+clock+'</div>'+
       '<div class="field"><canvas id="field" width="384" height="216" role="img" aria-label="'+g.title+'遊戲畫面"></canvas><div id="count" role="status">3</div></div>'+
-      (guide?Phone.markup(g):'')+'</div>'+
+      (overlay?Phone.markup(g):'')+'</div>'+
       '<div class="playbar'+(overlay?' overlay':g.keys&Recess.DOWN?' beach-bar':'')+'">'+
-      (guide?'':'<div class="play-hint">'+hint+'</div>')+'<div id="pads" class="pads pads-'+padCount()+'">'+
-      (net?pad(net.seat,g):round.players.filter(p=>!p.cpu).map(p=>pad(p.i,g)).join(''))+'</div></div></div>';
-    // Cache only the keys that can be highlighted. Shared sealed answers
-    // must not give away a player's choice, even between two game ticks.
-    for(const keys of padKeys) keys.length=0;
-    for(const el of match.querySelectorAll('[data-bit]:not(.sealed)'))
-      padKeys[el.dataset.seat].push({el,bit:Number(el.dataset.bit)});
+      (overlay?'':'<div class="play-hint">'+hint+'</div>')+'<div id="pads" class="pads">'+pad(mySeat(),g,overlay)+'</div></div></div>';
+    padKeys.length=0;
+    for(const el of match.querySelectorAll('[data-bit]')) padKeys.push({el,bit:Number(el.dataset.bit)});
     decorate(match);soundIcon();
-    phoneGuide=guide?Phone.attach(match,mySeat(),leftHand):null;
+    phoneGuide=overlay?Phone.attach(match,mySeat(),leftHand):null;
     phoneGuide?.(round);
-    renderer=new Arena.Screen($('field'),round,settings.order,net?.seat,overlay?mySeat():undefined);
+    renderer=new Arena.Screen($('field'),round,settings.order,mySeat());
     renderer.draw(round);
     $('announcer').textContent=g.title+'。'+instructions(g).rule;
     if(!net) Sound.effect('count');
@@ -346,7 +332,7 @@
     const card=tag.closest('.score');
     if(tag.textContent!==label) tag.textContent=label;
     if((card.dataset.alert||'')!==alert) card.dataset.alert=alert;
-    if(net?net.seat!==p.i:p.cpu) return;
+    if(p.i!==mySeat()) return;
     const key=$('pads').querySelector('.seat-'+p.i+' .prank-key');
     const state=p.incoming?'defend':Recess.canTrick(round,p)?'ready':'charging';
     if(state!==key.dataset.state) {
@@ -369,7 +355,7 @@
       const el=$('score-'+p.i);
       if(el.textContent!==String(p.score)) el.textContent=p.score;
       if(round.game.prank) prankStatus(p);
-      if(round.id==='shells' && (net?net.seat===p.i:!p.cpu)) {
+      if(round.id==='shells' && p.i===mySeat()) {
         const key=$('pads').querySelector('.seat-'+p.i+' .action-key');
         const state=p.wash || p.hurt?'stun':p.hasBall?'ball':p.cd?'charging':'bubble';
         if(key.dataset.state!==state) {
@@ -378,7 +364,7 @@
           key.setAttribute('aria-label',(p.i+1)+'P '+(state==='stun'?'暫停行動':p.hasBall?'掟波':'吹泡泡'));
         }
       }
-      if(round.game.trick && (net?net.seat===p.i:!p.cpu)) {
+      if(round.game.trick && p.i===mySeat()) {
         const key=$('pads').querySelector('.seat-'+p.i+' .action-key');
         const defend=round.game.trick==='splash' && !!p.incoming;
         const canFire=Recess.canTrick(round,p);
@@ -399,7 +385,7 @@
   }
   function paused() {
     const g=instructions(round.game);
-    panel('paused','暫停中','<div class="copy"><p>'+g.rule+'</p><p>'+g.tip+'</p>'+prankGuide(g)+'</div>'+keyGuide(settings.humans,g.keys)+
+    panel('paused','暫停中','<div class="copy"><p>'+g.rule+'</p><p>'+g.tip+'</p>'+prankGuide(g)+'</div>'+keyGuide(g.keys)+
       '<div class="actions">'+button('resume','繼續玩','primary','start')+button('leave','離開比賽')+'</div>',{over:true});
   }
   function resume() {
@@ -416,8 +402,8 @@
     roundPrizes=Recess.awards(scores);
     if(!isPractice) stars=Recess.addScores(stars,scores);
     const old=book.scores[round.id]??-1;
-    const best=Math.max(...scores.slice(0,settings.humans));
-    bests=scores.map((score,i)=>i<settings.humans && score===best && best>old && best>0);
+    const best=scores[0];
+    bests=[best>old && best>0];
     book.scores[round.id]=Math.max(best,old);
     const end=turn===series.length-1;
     if(end && !isPractice) {
@@ -572,15 +558,15 @@
   }
   function updateOnline(now) {
     // Refresh a held direction after a countdown or a socket handoff.
-    const held=hub.held(0,round.game.steer);
-    if(stage==='play') net.control({held,pressed:0,stick:hub.sticks[0]},now);
+    const held=hub.held(round.game.steer);
+    if(stage==='play') net.control({held,pressed:0,stick:hub.stick},now);
     if(dirty) {
       renderer.draw(round);paintStatus();dirty=false;
       const remote=net.mode==='server' || net.seat!==net.room.host;
       moveAt=remote && stage==='play' && round.game.steer?now+1000/Recess.FPS-1:Infinity;
     } else if(now>=moveAt) {
       // Fill a single gap, never keep walking through a network stall.
-      const view=now-moveAt<1000/Recess.FPS?Recess.motionView(round,net.seat,held,hub.sticks[0]):null;
+      const view=now-moveAt<1000/Recess.FPS?Recess.motionView(round,net.seat,held,hub.stick):null;
       if(view) renderer.draw(view);
       moveAt=Infinity;
     }
@@ -621,17 +607,15 @@
       case 'ready-room':net.send({type:'ready',run:net.room.run});break;
       case 'next-room':net.send({type:'next',run:net.room.run});break;
       case 'back-lobby':net.send({type:'lobby'});break;
-      case 'solo':settings.humans=1;setup();break;
-      case 'party':settings.humans=Math.max(2,settings.humans);setup();break;
       case 'practice':isPractice=true;pickGame();break;
-      case 'setup':setup();break;
-      case 'humans':case 'difficulty':case 'count':case 'swap': {
+      case 'solo':case 'setup':setup();break;
+      case 'difficulty':case 'count':case 'swap': {
         const n=Number(el.dataset.value);
         if(name==='swap') {
-          const i=n||1;
-          [settings.order[0],settings.order[i]]=[settings.order[i],settings.order[0]];
+          if(!n) return;
+          [settings.order[0],settings.order[n]]=[settings.order[n],settings.order[0]];
         } else settings[name]=n;
-        setup('[data-act="'+name+'"][data-value="'+n+'"]');break;
+        setup('[data-act="'+name+'"][aria-pressed="true"]');break;
       }
       case 'records':records();break;
       case 'help':help();break;
@@ -665,7 +649,6 @@
     if(isInGame()) return;
     const scope=stage==='home'?$('main-menu'):dialog;
     const buttons=Array.from(scope.querySelectorAll('button:not(:disabled)'));
-    if(stage==='home') buttons.push($('party'));
     const selected=document.activeElement;
     let i=buttons.indexOf(selected);
     if(net?.room && stage!=='onlineLeave' && scope.querySelector('.primary:disabled,.waiting') && i<0) return;
@@ -709,10 +692,10 @@
     }
     if(isInGame()) {
       if(e.code==='Escape'||e.code==='KeyP') {e.preventDefault();if(!e.repeat) pause();return;}
-      const command=Controls.lookup(e.code,padCount(),round.game.keys);
+      const command=Controls.lookup(e.code,round.game.keys);
       if(command) {
         e.preventDefault();
-        if(!e.repeat) hub.set(e.code,...command);
+        if(!e.repeat) hub.set(e.code,command);
         return;
       }
     }
@@ -739,10 +722,10 @@
     el.classList.toggle('tilted',!!stick);
     el.querySelector('.stick-arm').style.transform='translate('+x*.31+'%,'+y*.31+'%)';
   }
-  function moveStick({stick,el,seat},e) {
+  function moveStick({stick,el},e) {
     const vector=e?stick.move(e.clientX,e.clientY):null;
     drawStick(el,vector);
-    hub.tilt(seat,vector);
+    hub.tilt(vector);
   }
   function startTouch(e,pad) {
     const btn=e.target.closest('button[data-bit]');
@@ -752,7 +735,7 @@
     if(el) {
       e.preventDefault();
       for(const active of contacts.values()) if(active.el===el) return;
-      const contact={el,seat:Number(el.dataset.seat),stick:new Controls.Stick(el.getBoundingClientRect(),round.game.steer)};
+      const contact={el,stick:new Controls.Stick(el.getBoundingClientRect(),round.game.steer)};
       el.setPointerCapture(e.pointerId);
       contacts.set(id,contact);
       return moveStick(contact,e);
@@ -760,21 +743,19 @@
     if(!btn && pad.querySelector('.stick')) return;
     const slideKeys=round.game.steer;
     let value=key;
-    let seat=Number(btn?.dataset.seat);
     let slide;
     if(slideKeys && (!btn || (slideKeys&key))) {
       const left=pad.querySelector('[data-bit="1"]');
       const right=pad.querySelector('[data-bit="2"]');
       slide=new Controls.Slide(left.getBoundingClientRect(),right.getBoundingClientRect(),slideKeys);
       if(!btn && !slide.contains(e.clientX,e.clientY)) return;
-      seat=Number(left.dataset.seat);
       value=slide.move(e.clientX,e.clientY);
     } else if(!btn) return;
     // A second thumb stays on its original action until lifted or cancelled.
     e.preventDefault();
     (btn||pad).setPointerCapture(e.pointerId);
-    contacts.set(id,{slide,seat});
-    hub.set(id,seat,value);
+    contacts.set(id,{slide});
+    hub.set(id,value);
   }
   root.addEventListener('pointerdown',e=>{
     keyboard=false;
@@ -788,8 +769,7 @@
     const contact=contacts.get(id);
     if(contact?.stick) return moveStick(contact,e);
     if(!contact?.slide) return;
-    const {slide,seat}=contact;
-    hub.set(id,seat,slide.move(e.clientX,e.clientY));
+    hub.set(id,contact.slide.move(e.clientX,e.clientY));
   });
   function releaseTouch(id) {
     const contact=contacts.get(id);
@@ -853,8 +833,8 @@
     if(!ticks) return;
     carry-=ticks*Recess.DT;
     for(let i=0;i<ticks;i++) {
-      Recess.step(round,readInputs());
-      Sound.announce(round.signals,settings.humans);
+      Recess.step(round,[readInput()]);
+      Sound.announce(round.signals,1);
       if(round.done) break;
     }
     renderer.draw(round);paintStatus();
@@ -862,8 +842,8 @@
   }
   function frame(now) {
     const dt=Math.min(.12,Math.max(0,(now-lastFrame)/1000));lastFrame=now;
-    const n=hub.pads(isInGame(),padCount(),gamepadMenu,round?.game.keys)||0;
-    if(n!==pads) {pads=n;helpLine();}
+    const connected=hub.gamepad(isInGame(),gamepadMenu,round?.game.keys);
+    if(connected!==hasGamepad) {hasGamepad=connected;helpLine();}
     const celebrating=stage==='final' && now<celebrateUntil && !reduced.matches;
     if(lastPaint<0 || ((stage==='home'||celebrating) && !reduced.matches && now-lastPaint>=1000/24)) {
       const t=reduced.matches?0:now/1000;

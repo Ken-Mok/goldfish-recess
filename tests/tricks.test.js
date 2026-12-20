@@ -48,10 +48,8 @@ test('every extra prank has a separate keyboard key, a counter and a recovery pe
   assert.equal(games.length,12);
   for(const g of games) {
     assert.ok(g.prank && (g.keys&T),g.id);
-    const keys=g.bounds?['KeyE','KeyO','ShiftRight','KeyY','Numpad1']:['KeyS','KeyK','ArrowDown','KeyG','Numpad5'];
-    for(const [i,code] of keys.entries())
-      assert.deepEqual(lookup(code,4,g.keys),[Math.min(i,3),T]);
-    assert.deepEqual(lookup(keys[2],1,g.keys),[0,T]);
+    assert.equal(lookup(g.bounds?'KeyE':'KeyS',g.keys),T);
+    if(!g.bounds) assert.equal(lookup('ArrowDown',g.keys),T);
     const s=game(g.id),[a,b]=s.players;
     while(!s.done && !canTrick(s,a)) step(s);
     assert.equal(s.done,false,g.id);

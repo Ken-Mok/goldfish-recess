@@ -26,21 +26,21 @@ def fly(page, webkit):
     if webkit:
         return
     session = page.context.new_cdp_session(page)
-    gesture(session, "Start", stick_point(page, 0, 0, -1))
+    gesture(session, "Start", stick_point(page, 0, -1))
     assert not active(page)
     before = motion(page, 700)
-    slide(page, session, stick_point(page, 0, -.8, -.6))
+    slide(page, session, stick_point(page, -.8, -.6))
     assert active(page) == [1]
     back = motion(page, 100)
     assert back["x"] < before["x"] - 5 and back["y"] > before["y"]
-    slide(page, session, stick_point(page, 0, .8, .6))
+    slide(page, session, stick_point(page, .8, .6))
     assert active(page) == [2, 16]
     dive = motion(page, 100)
     assert dive["x"] > back["x"] + 5 and dive["y"] > back["y"] + 10
     gesture(session, "End")
     cruise = motion(page, 100)
     assert 0 < cruise["y"] - dive["y"] < 9
-    gesture(session, "Start", stick_point(page, 0, 1, 0), point(page, 4, 2))
+    gesture(session, "Start", stick_point(page, 1, 0), point(page, 4, 2))
     assert active(page) == [2, 4]
     raised = motion(page, 250)
     assert raised["x"] > cruise["x"] + 15 and raised["y"] < cruise["y"] - 20
@@ -63,11 +63,11 @@ def play(browser, game, webkit=False):
             page.evaluate("while(state.phase!=='green') advance(34)")
         before=motion(page,0)
         action=point(page,4,2)
-        gesture(session, "Start", stick_point(page, 0, .8, .6, 1), action)
+        gesture(session, "Start", stick_point(page, .8, .6, 1), action)
         assert active(page) == [2, 16, 4], (game, active(page))
         after=motion(page,100)
         assert after["x"]>before["x"]+4 and after["y"]>before["y"]+3, (game,before,after)
-        slide(page,session,stick_point(page,0,-.8,-.6,1),action)
+        slide(page,session,stick_point(page,-.8,-.6,1),action)
         assert active(page)==[1,8,4], (game,active(page))
         turned=motion(page,83)
         assert turned["x"]<after["x"]-3 and turned["y"]<after["y"]-2, (game,after,turned)
@@ -84,7 +84,7 @@ def play(browser, game, webkit=False):
         frames = page.evaluate("""([game,seat])=>{
             const round=Recess.create(game,{humans:4,seed:84});
             const canvas=document.getElementById('field');
-            const screen=new Arena.Screen(canvas,round,[0,1,2,3],seat,seat);
+            const screen=new Arena.Screen(canvas,round,[0,1,2,3],seat);
             const [x0,y0,x1,y1]=round.game.bounds;
             const middle=round.game.pond?.[3]??(y0+y1)/2;
             return [[x0,y0],[192,middle],[x1,y1]].map(([x,y])=>{

@@ -4,16 +4,12 @@ const Game=require('../src/game.js');
 const {create,step,LEFT:L,RIGHT:R,UP:U,DOWN:D,ACTION:A,TRICK:T}=Game;
 const {lookup,layout}=require('../src/input.js');
 
-test('four classmates can move down, act and prank without sharing a key',()=>{
+test('movement, action and prank are separate on one keyboard',()=>{
   const mask=L|R|U|D|A|T;
   assert.deepEqual(layout(mask),[L,R,U,D,A,T]);
-  for(const [i,keys] of [
-    ['KeyS','Space','KeyE'],['KeyK','KeyU','KeyO'],['ArrowDown','Enter','ShiftRight'],['KeyG','KeyR','KeyY']
-  ].entries()) {
-    assert.deepEqual(keys.map(key=>lookup(key,4,mask)),[[i,D],[i,A],[i,T]]);
-  }
-  assert.deepEqual(lookup('KeyS',1,L|R|A|T),[0,T]);
-  assert.deepEqual(lookup('ArrowDown',1,mask),[0,D]);
+  assert.deepEqual(['KeyS','Space','KeyE'].map(key=>lookup(key,mask)),[D,A,T]);
+  assert.equal(lookup('KeyS',L|R|A|T),T);
+  assert.equal(lookup('ArrowDown',mask),D);
 });
 
 const start=id=>create(id,{humans:4,seed:88});
@@ -254,16 +250,9 @@ test('flight leaves Up unassigned and keeps Down, flap and prank on their normal
   const {keys,steer}=start('flight').game;
   assert.equal(steer,L|R|D);
   assert.equal(keys,L|R|D|A|T);
-  for(const [i,row] of [
-    ['KeyW','KeyS','Space','KeyE'],['KeyI','KeyK','KeyU','KeyO'],
-    ['ArrowUp','ArrowDown','Enter','ShiftRight'],['KeyT','KeyG','KeyR','KeyY'],
-    ['Numpad8','Numpad5','Numpad0','Numpad1']
-  ].entries()) {
-    const seat=Math.min(i,3);
-    assert.deepEqual(row.map(code=>lookup(code,4,keys)),[null,[seat,D],[seat,A],[seat,T]]);
-  }
-  assert.equal(lookup('ArrowUp',1,keys),null);
-  assert.deepEqual(lookup('ArrowDown',1,keys),[0,D]);
+  assert.deepEqual(['KeyW','KeyS','Space','KeyE'].map(code=>lookup(code,keys)),[0,D,A,T]);
+  assert.equal(lookup('ArrowUp',keys),0);
+  assert.equal(lookup('ArrowDown',keys),D);
 });
 
 test('pilots can steer forward, back and down, but only a flap gains height',()=>{

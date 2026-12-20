@@ -38,8 +38,8 @@ def practice(browser, game, size, file="index.html"):
 
 def point(page, bit, finger=1):
     if bit in (1, 2) and page.locator('.stick').count():
-        return stick_point(page, 0, -1 if bit == 1 else 1, 0, finger)
-    box = page.locator(f'.pad [data-seat="0"][data-bit="{bit}"]').bounding_box()
+        return stick_point(page, -1 if bit == 1 else 1, 0, finger)
+    box = page.locator(f'.pad [data-bit="{bit}"]').bounding_box()
     return {"x": box["x"]+box["width"]/2, "y": box["y"]+box["height"]/2, "id": finger}
 
 
@@ -87,7 +87,7 @@ def beach(browser, size):
     box = page.locator('.stick').bounding_box()
     slide(page, session, {**middle, "y": box["y"]-10}, action)
     assert motion(page)["dy"] == -1
-    slide(page, session, stick_point(page, 0, -.6, -.8), action)
+    slide(page, session, stick_point(page, -.6, -.8), action)
     diagonal = motion(page)
     assert abs(diagonal["dx"]+.6)<.026 and abs(diagonal["dy"]+.8)<.026, diagonal
     assert active(page) == [1, 8, 4]
@@ -224,7 +224,7 @@ def crowded_beach(browser):
         alone, crowd = page.evaluate("""seat=>{
             const s=Recess.create('shells',{humans:4,seed:17});
             const field=document.getElementById('field');
-            const screen=new Arena.Screen(field,s,[0,1,2,3],seat,seat);
+            const screen=new Arena.Screen(field,s,[0,1,2,3],seat);
             const me=s.players[seat];
             function draw() {
                 badges.length=0;
@@ -251,7 +251,7 @@ def balloon_sight(browser):
         samples = page.evaluate("""seat=>{
             const s=Recess.create('balloons',{humans:4,seed:17});
             const field=document.getElementById('field');
-            const screen=new Arena.Screen(field,s,[0,1,2,3],seat,seat);
+            const screen=new Arena.Screen(field,s,[0,1,2,3],seat);
             const context=field.getContext('2d');
             return [[16,116],[192,151],[368,195]].map(([x,y])=>{
                 Object.assign(s.players[seat],{x,y});
@@ -311,7 +311,7 @@ def race_marker(browser):
             page.evaluate("advance(1130)")
         page.evaluate("advance(40)")
         session=page.context.new_cdp_session(page)
-        gesture(session,"Start",stick_point(page,0,.8,-.6))
+        gesture(session,"Start",stick_point(page,.8,-.6))
         motion(page,295)
         gesture(session,"End")
         first,last=page.evaluate("[badges[0],badges.at(-1)]")
@@ -339,7 +339,7 @@ def direction_prompts(browser):
     assert page.locator(".stick.free").count()==1
     observe_badges(page)
     session=page.context.new_cdp_session(page)
-    gesture(session,"Start",stick_point(page,0,.8,.6,1),point(page,4,2))
+    gesture(session,"Start",stick_point(page,.8,.6,1),point(page,4,2))
     page.evaluate("for(let i=0;i<30 && state.recipient<0;i++) advance(50)")
     assert page.evaluate("state.recipient===1"), "Chase before passing"
     assert page.evaluate("badges.at(-1).x>badges[0].x+20 && badges.at(-1).y>badges[0].y+15")
@@ -402,6 +402,7 @@ def match_prompts(browser):
         click(page, "launch")
         page.evaluate("badges.length=0;advance(2400)")
         assert page.evaluate("badges.length>0"), game
+        assert page.locator(".pad").count()==1,game
         for width,height in ((390,844),(320,480),(844,390),(568,320),(640,280),(844,310)):
             page.set_viewport_size({"width":width,"height":height})
             fits(page)
@@ -460,7 +461,7 @@ def release_meter(browser):
         fits(page)
     before=meter.bounding_box()
     session = page.context.new_cdp_session(page)
-    gesture(session,"Start",stick_point(page,0,.95,-.3,1))
+    gesture(session,"Start",stick_point(page,.95,-.3,1))
     page.evaluate("advance(300)")
     gesture(session,"End")
     assert "撳實" in action.inner_text(), action.inner_text()
@@ -583,6 +584,8 @@ def all_buttons(browser):
         Math.random=()=>.222;
         window.commands=[];
         Recess.step=(s,commands)=>{
+            if(commands.length!==1 || s.players.filter(p=>!p.cpu).length!==1)
+                throw Error('Expected one local player and one command');
             window.commands.push(commands[0]);
             return step(s,commands);
         };
@@ -601,6 +604,7 @@ def all_buttons(browser):
         click(page, "launch")
         page.evaluate("advance(2400)")
         assert page.evaluate("badges.length>0"), game
+        assert page.locator(".pad").count()==1,game
         hint = page.locator(".play-hint")
         assert hint.is_visible() and first_cue[game] in hint.inner_text(), (game, hint.inner_text())
         assert "第" in hint.inner_text() and "名" in hint.inner_text(), (game, "missing place")
@@ -623,32 +627,32 @@ def all_buttons(browser):
     print("Every visible action and choice sent one tap across all 15 overlays.", flush=True)
 
 
-def shared(browser):
+def saved_settings(browser):
     page, errors = make_page(browser, "index.html", 390, 844, touch=True)
-    click(page, "party")
-    click(page, "humans", '[data-value="3"]')
-    observe_badges(page)
+    page.evaluate("""localStorage.setItem('goldfish-recess.v1', JSON.stringify({
+        humans:4,played:3,won:2,scores:{flight:19},audio:false,leftHand:true
+    }))""")
+    page.reload()
+    page.evaluate("advance(16)")
+    assert not page.locator('#party,[data-act="party"]').count()
+    assert "同機" not in page.locator("#menu-help").inner_text()
+    assert page.evaluate("JSON.parse(localStorage.getItem('goldfish-recess.v1')).scores.flight")==19
+    assert page.locator("#sound").get_attribute("aria-label")=="開聲"
+    click(page, "solo")
+    assert not page.locator('[data-act="humans"]').count()
     click(page, "practice")
-    click(page, "choose", '[data-id="balloons"]')
+    click(page, "choose", '[data-id="flight"]')
     click(page, "launch")
-    page.evaluate("advance(2400)")
-    assert not page.locator(".score.mine").count() and not page.evaluate("badges")
     for width, height in ((844, 390), (568, 320), (390, 844)):
         page.set_viewport_size({"width": width, "height": height})
         page.evaluate("advance(40)")
         fits(page)
-        pads = page.eval_on_selector_all(".overlay .pad", """els=>els.map(el=>{
-            const {left,right,width}=el.getBoundingClientRect();
-            return {left,right,width};
-        })""")
-        assert len(pads) == 3 and max(p["width"] for p in pads)-min(p["width"] for p in pads) < 1, pads
-        if width > height:
-            assert abs(pads[0]["left"]+pads[2]["right"]-width) < 1, pads
-        else:
-            assert abs(pads[2]["left"]+pads[2]["right"]-width) < 1, pads
+        assert page.locator(".personal.left-hand .pad").count()==1
+        assert page.locator(".score").count()==4
+        assert page.locator(".score.mine").count()==1
     assert not errors, errors
     page.context.close()
-    print("Three local seats have equal space in both orientations.", flush=True)
+    print("Existing records and hand preference survive with one solo controller.", flush=True)
 
 
 def reach(browser):
@@ -733,7 +737,7 @@ if __name__ == "__main__":
         swap_hands(browser)
         rotation(browser)
         reach(browser)
-        shared(browser)
+        saved_settings(browser)
         all_buttons(browser)
         for size in ((390, 844), (844, 390)):
             beach(browser, size)

@@ -24,6 +24,8 @@ The eleven redesigned contests use the same space for every seat. The beach alre
 
 ## What the checks exercise
 
+- [Solo play](../tests/browser_smoke.py) checks the two menu choices, one controller and three computer classmates across a 15-round party. It also checks that the computer's score cannot replace a personal best. The phone tests verify that old records, mute and hand preferences survive a reload with a single controller.
+
 - [The scripted player](../tests/player.js) makes a decision every 100 ms using positions, prompts, warning signs and other visible cues. It competes against three Normal classmates on the same seeds as four simpler strategies. A tie for first counts as first. Run `node tests/player.js 16` for 1,200 rounds.
 - [The browser playthrough](../tests/playthrough.py) sends keyboard events and scores in each practice game. [The phone checks](../tests/touch_play.py) use independent contacts, hand swapping, rotation, rapid reversals and the shot meter. [Shared fields](../tests/shared_yard.py) checks personal markers in a crowd, at edges and across viewport changes.
 - [The room checks](../tests/online_moves.py) compare a sweet potato hit and block, a ball throw, a tide, a yellow run, a red penalty and four independent memory patterns. [The party check](../tests/online_party.py) follows four seats through a real-time shuffled party. Each screen must see all four seats move diagonally on every movement board and report the same points and cumulative awards.
@@ -58,4 +60,4 @@ A held stroke used to pay again on a joystick when a current opened. The simulat
 
 ## Limits
 
-These reproducible scenarios use software players. The scripted player has more precise timing than many people. Browser emulation checks layout and input, while real grip comfort, screen glare, hardware speakers and network conditions between different households remain unmeasured. People sharing a keyboard can still see each other's hands. Private screens offer more separation.
+These reproducible scenarios use software players. The scripted player has more precise timing than many people. Browser emulation checks layout and input, while real grip comfort, screen glare, hardware speakers and network conditions between different households remain unmeasured.
