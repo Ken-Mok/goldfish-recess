@@ -1,5 +1,5 @@
 // Schoolyard contests share a field and a clock. Each item lives only once.
-function playgroundGames({yard,aiDelay,score,ACTION,DT}) {
+function playgroundGames({yard,aiDelay,score,steer,DOWN,ACTION,DT}) {
   function drop(s,x,y,type,delay) {
     s.objects.push({x,y,type,start:s.tick,land:s.tick+delay});
   }
@@ -116,37 +116,49 @@ function playgroundGames({yard,aiDelay,score,ACTION,DT}) {
     init(s) {
       s.next=.1;s.index=0;
       for(const p of s.players) {
-        yard.place(p,72+42*(p.i%2),63+41*p.i);
+        // Leave room for a flap and stagger both rows so idle pilots stay visible.
+        const row=Math.floor(p.i/2);
+        yard.place(p,52+44*p.i,116+44*row);
         p.boostUntil=0;
       }
     },
     bot(s,p) {
-      let key=0;
+      let pressed=0;
       if(!p.think) {
-        p.think=aiDelay(s);
-        const target=yard.closest(s.objects,p,Infinity,o=>o.x>=p.x-8 && !o.passes?.[p.i]);
-        if(target) {
+        p.think=aiDelay(s)*.75;
+        const target=s.objects.find(o=>o.x>=p.x-8 && o.x<384 && !o.passes?.[p.i]);
+        if(!target) {
+          p.goal=75+26*p.i;p.goalY=127;p.plan=0;
+        } else if(p.plan!==target.y) {
           // Some pilots fly forward for gold. Regular rings allow a longer approach.
+          p.plan=target.y;
           p.goal=target.gold?[166,191,205][s.difficulty]+50*(s.botRng()-.5):
             [86,110,116][s.difficulty]+67*s.botRng();
-          p.goalY=target.y+[68,52,46][s.difficulty]*(s.botRng()-.5);
-          if(p.y-p.goalY>42 && s.botRng()<.65) key=ACTION;
-        } else {p.goal=75+26*p.i;p.goalY=127;}
+          p.goalY=target.y+[96,64,32][s.difficulty]*(s.botRng()-.5);
+        }
+        // Allow for the rest of the current arc before tapping again.
+        if(p.y+p.vy*.16>p.goalY+30) pressed=ACTION;
       }
-      return yard.seek(p,key);
+      const dive=p.goalY-p.y>24 && p.vy>=0;
+      return {held:steer(p,p.goal)|(dive?DOWN:0),pressed};
     },
     tick(s,c) {
       if(s.time>=s.next && s.remaining>2.05) {
-        const y=59+Math.floor(s.rng()*129);
+        // Keep the 15-pixel pickup radius clear of the ceiling and floor.
+        const y=74+Math.floor(s.rng()*100);
         s.objects.push({x:402,y,kind:'ring',gold:++s.index%3===0,passes:[]});
-        if(s.index%4===2) s.objects.push({x:464,y:y>124?y-57:y+57,kind:'boost'});
+        if(s.index%4===2) s.objects.push({x:464,y:y>124?y-50:y+50,kind:'boost'});
         s.next=s.time+1.16-.23*s.time/s.game.seconds;
       }
       for(const p of s.players) {
-        if(!p.cd && c[p.i].pressed&ACTION) {
-          p.vy=-212;p.cd=.45;s.signals.push({type:'flap',seat:p.i});
+        if(c[p.i].pressed&ACTION) {
+          p.vy=-s.game.glide.lift;s.signals.push({type:'flap',seat:p.i});
         }
-        yard.move(s,p,c[p.i],s.game.speed*(p.boostUntil>s.tick?1.55:1));
+        const slow=p.hitUntil-s.tick;
+        // Three puffs follow the same clock as the visible clouds, even after a pause.
+        if(slow>0 && slow%s.game.puffTicks===0) s.signals.push({type:'puff'});
+        const speed=s.game.speed*(p.boostUntil>s.tick?1.55:1);
+        yard.move(s,p,c[p.i],slow>0?speed*.5:speed);
       }
       s.objects=s.objects.filter(o=>{
         o.x-=DT*(134+41*s.time/s.game.seconds);

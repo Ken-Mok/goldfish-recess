@@ -5,14 +5,30 @@ import os
 from playwright.sync_api import sync_playwright
 from browser_smoke import fits, stick_point
 from online_smoke import click, create_room, wait
+from touch_play import gesture, point
 
 
 OBSERVE = """() => {
+    const announce=Sound.announce;
+    Sound.announce=function(events,humans) {
+        for(const e of events) if(e.type==='puff') report.puffs++;
+        return announce(events,humans);
+    };
     const draw=Arena.Screen.prototype.draw;
     Arena.Screen.prototype.draw=function(s){
         window.board=s;
         if(!window.report || report.id!==s.id) {
-            window.report={id:s.id,seat:this.seat,seen:[],secret:true};
+            window.report={id:s.id,seat:this.seat,seen:[],secret:true,puffs:0};
+        }
+        if(s.id==='flight'){
+            const [,pilot,,guard]=s.players;
+            const speed=s.game.speed*(pilot.boostUntil>s.tick?1.55:1);
+            if(guard.reaction==='block') report.blocked=true;
+            if(pilot.hitUntil>s.tick && pilot.pace===speed/2) {
+                report.slow=true;
+                if(pilot.dir>0 && !pilot.dy && pilot.vy<0) report.climbed=true;
+            }
+            if(report.slow && pilot.hitUntil<=s.tick && pilot.pace===speed) report.recovered=true;
         }
         if(s.id==='shells'){
             if(s.throws.length) report.thrown=s.throws[0].to;
@@ -101,6 +117,30 @@ def play(browser,url,server=False):
             for client in pages:
                 wait(client,"#code")
             assert not errors,errors
+
+        start("flight","紙飛機穿雲")
+        third.keyboard.down("ArrowUp")
+        host.wait_for_function("() => board.players.every(p=>p.y===board.game.bounds[3])")
+        third.keyboard.up("ArrowUp")
+        assert host.evaluate("board.players.every(p=>p.score===0)")
+        assert second.locator(".stick.dive").count()==1
+        # All scores are zero. The two attacks go to the next seats in turn.
+        host.keyboard.press("e")
+        third.keyboard.press("e")
+        fourth.locator('.prank-key[data-state="defend"]').tap(timeout=3000)
+        second.wait_for_function("() => report.slow")
+        assert "慢一半" in second.locator(".play-hint").inner_text()
+        assert second.locator(".action-key").get_attribute("data-tone")!="wait"
+        session=second.context.new_cdp_session(second)
+        gesture(session,"Start",stick_point(second,0,.8,-.6),point(second,4,2))
+        host.wait_for_function("() => report.climbed",timeout=3000)
+        second.wait_for_function("() => report.recovered")
+        gesture(session,"End")
+        for client in pages:
+            client.wait_for_function("() => report.recovered && report.blocked && report.climbed")
+            assert client.evaluate("report.puffs")==3
+        print("Four screens saw a block, a slower pilot climbing while steering, three puffs and recovery.",flush=True)
+        finish()
 
         start("shells","搶灘執貝殼")
         host.keyboard.down("w")

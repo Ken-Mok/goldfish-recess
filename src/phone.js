@@ -13,7 +13,7 @@ const Phone = (() => {
     buns:{tip:'推搖桿撞開對手，撳「掟批」整人。見批飛嚟就走出紅圈。'},
     lights:{rule:'推搖桿搶金幣，撳「衝刺」加速。綠燈同黃燈都跑得，繞開雪糕筒。'},
     fishing:{rule:'推搖桿沿池邊行，魚影有黃圈就撳「拋竿」。浮波沉低先撳「收絲」，普通魚 2 分，金魚 4 分。'},
-    flight:{rule:'推搖桿穿白環加 2 分，金環淨係第一個有 5 分。撳「飛高」向上飛一截。'},
+    flight:{rule:'搖桿左右移動，向下急降，放手慢慢滑落。每撳一下「飛高」升一截，撳實只會升一次。'},
     hurdles:{rule:'推搖桿搶綠色捷徑，過到加 1 分，第一個搶到星再加 3 分。撳「跳起」過欄加 2 分。'},
     balloons:{rule:'推搖桿喺水池走位，撳實「發射」向上射，推開對手。紅氣球 1 分，金氣球 3 分。'},
     treasure:{rule:'推搖桿去寶箱旁邊撳實「開箱」，金箱 5 分，普通箱 3 分。走開會中斷。'},
@@ -95,6 +95,7 @@ const Phone = (() => {
   }
   function warning(s,p) {
     if(p.incoming) {
+      if(s.id==='flight') return '番薯飛埋嚟！快撳「擋」';
       if(s.id==='buns') return '有批飛埋嚟，快閃開！';
       if(s.id==='dragon') return '有浪！即刻撳掣擋';
       return '快撳「擋」！有人整你';
@@ -129,9 +130,11 @@ const Phone = (() => {
       case 'hurdles':return p.hurt||p.cd?
         ['等落地','稍等','落地先可以再跳','wait']:
         ['跳起','撳一下','搶綠色捷徑，或者跳過欄',''];
-      case 'flight':return s.tick<p.boostUntil?
-        ['飛高','撳一下','加速中！仲有 '+seconds((p.boostUntil-s.tick)/60),'go']:
-        ['飛高','撳一下','搶金環同閃電，撳掣飛高',''];
+      case 'flight':
+        if(s.tick<p.hitUntil) return ['飛高','撳一下','噗！慢一半，仲有 '+seconds((p.hitUntil-s.tick)/Recess.FPS),''];
+        return s.tick<p.boostUntil?
+          ['飛高','撳一下','加速中！仲有 '+seconds((p.boostUntil-s.tick)/Recess.FPS),'go']:
+          ['飛高','撳一下','撳一下飛高，推落急降',''];
       case 'fishing':
         if(p.reel===1) return ['釣到！','等下竿','釣到魚喇！','go'];
         if(p.reel===-1 || s.phase==='end') return ['走甩咗','等下竿','等下一竿再試','wait'];

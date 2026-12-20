@@ -33,7 +33,7 @@ When a guest drops out during play in either mode, the game releases the joystic
 
 Choose **一個人玩** to face three computer classmates. For two to four players on one device, select **同機多人** at the top left. Both setups let you select a classmate for 1P and start a party or choose **自由練習** to pick and replay a single game. You can also [build a self-contained offline file](#build-and-verify).
 
-Twelve games use a 360° stick. The other three use the left, star and right prompts for memory, maths or rhythm.
+Eleven games use a 360° stick. In **紙飛機穿雲**, use left, right and down from the movement column below. Up has no effect. Tap ★ once for each climb. Memory, maths and rhythm use the three prompts.
 
 | Seat | Movement | Action ★ | Trick or block | Three prompts, left to right | Trick with prompts |
 | --- | --- | --- | --- | --- | --- |
@@ -49,7 +49,8 @@ All online players use the 1P keys on their own device. Solo and online play als
 
 Turn the phone sideways to play with your thumbs on either side of the field. In portrait the controls sit below it. Turning the phone releases existing touches. Lift your fingers and press the new controls.
 
-- The joystick starts on the left. A small push moves slowly. Push to the rim for full speed. Return to the centre or lift to stop. The beach and eleven shared contests all accept diagonals. The player marker stays below the gun in 水珠射氣球.
+- The joystick starts on the left. A small push moves slowly. Push to the rim for full speed. Return to the centre or lift to stop steering. The player marker stays below the gun in 水珠射氣球.
+- In **紙飛機穿雲**, the plane glides down on its own. Push down to dive, then release to resume gliding. Steer left or right while tapping **飛高** with your other thumb. Holding the button gives one climb. Tap again to climb higher.
 - On the beach, tap **吹泡泡** or pick up a ball and tap **掟**. In 水珠射氣球 hold **發射** to fire while steering. Each finger keeps its own action until lifted, so drifting onto **整** never spends a trick. A red **擋** lets you block during a recharge.
 - In 龍舟爭霸 look for forming currents. Move close to another boat to splash it. In 炸彈傳傳傳 hold **傳彈** and run to a rival. The action becomes **開盾** with empty hands. In 操場神射手 pick up a ball or tap **偷波** near a holder. Hold **儲力** until the white marker reaches green, then release. Aim for yellow for three points.
 - Follow your ticket in 小食部出餐 by running to ingredients, then go to the green counter. In 寶箱點分 keep holding at the chest and release if a skull appears.
@@ -86,7 +87,7 @@ Each timed round has eight more seconds of play. A memory round runs for up to 4
 | 紅綠燈衝刺 | 28 s | Run and sprint for coins worth 1 or 3. Dodge the cones. Each of four greens lasts 3 to 5.4 seconds. Keep running on yellow at your own risk. Holding a direction into red costs 3 once. A sharp turn, fresh move or sprint on red costs 3 again. | A banana slows a rival. |
 | 校運會跳欄 | 30 s | Jump for 2 points or take a shortcut for 1. The first runner through a starred gap earns 3 extra. | Send a rolling ball. Jump or block to escape it. |
 | 水珠射氣球 | 30 s | Hold ★ to fire upwards for 1 or 3 points. Shots push swimmers away. A lightning bolt speeds up firing and a triple drop gives spread shots. Each lasts 4 seconds. | Jam the water gun for 0.9 seconds. The target can still move. |
-| 紙飛機穿雲 | 29 s | Steer or tap ★ to climb. Each plane can collect 2 points at a white ring. Only the first gets a gold ring worth 5 or a lightning boost lasting 3 seconds. | A gust pushes a rival down. The pilot can climb immediately. |
+| 紙飛機穿雲 | 29 s | Steer left or right, push down to dive and tap ★ to climb. Each plane can earn 2 points per white ring. Only the first gets a gold ring worth 5 or a lightning boost lasting 3 seconds. | A sweet potato makes a rival fart and halves their steering and dive speed for 2 seconds. The pilot can still climb normally. |
 | 黑板記憶王 | 5 sets | Remember your own row of 3, 4, 5, 5 or 6 symbols. Answers and scores appear together. Each match earns 1 and a perfect set adds 2. | Ink costs 1 point on an imperfect set. |
 | 心算鬥大細 | 32 s | Pick the larger expression or ★ for equal across 10 questions. A correct answer earns 2. | Chalk reduces the reward to 1. Answer before it lands or block. |
 | 小息節拍隊 | 30 s | Match symbols at the white circle for 1 or 2 points. | Mute the perfect bonus for 2 seconds. |
@@ -143,7 +144,7 @@ The player comparison runs five strategies against the same seeded rounds. The p
 
 The direct play test opens real peer connections. It checks the default choice, manual server selection, failed offers, a browser without WebRTC, switching an existing room, data channel recovery and host migration. It counts message types and sizes without recording message bodies. Run `tests/direct_play.py --mixed` with Chromium and WebKit installed to test both engines as host.
 
-The online smoke test opens four independent browser contexts and an extra client to check the room limit. It checks invitations, a lost connection during renewal, controls, a refresh, awards, replay and host transfer. The online moves test covers ball and tide physics, traffic light timing, a touch block and four different memory prompts. Two players enter all three answers before the next screen repaint. The full online party uses a landscape phone host, two touch guests and one keyboard guest. It takes about nine minutes and checks the floating controls, score totals, connection renewal and payload routing. Each online script accepts the website URL as its first argument. The smoke, moves and party tests default to direct rooms and accept `--server` to repeat them in Vercel mode.
+The online smoke test opens four independent browser contexts and an extra client to check the room limit. It checks invitations, a lost connection during renewal, controls, a refresh, awards, replay and host transfer. The online moves test checks gliding, a mid-flight sweet potato, blocking, recovery, ball and tide physics, traffic light timing and four different memory prompts. Two players enter all three answers before the next screen repaint. The full online party uses a landscape phone host, two touch guests and one keyboard guest. It takes about nine minutes and checks the floating controls, score totals, connection renewal and payload routing. Each online script accepts the website URL as its first argument. The smoke, moves and party tests default to direct rooms and accept `--server` to repeat them in Vercel mode.
 
 ## Share the title screen
 

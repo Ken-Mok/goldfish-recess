@@ -194,11 +194,40 @@ test('a jam blocks only firing, then the water gun recovers',()=>{
   wait(s,FPS);push(s,0,A);
   assert.ok(s.shots.some(o=>o.i===1));
 });
-test('wind knocks a paper plane down but a player can immediately flap',()=>{
-  const s=game('flight'),b=s.players[1];
-  push(s,T);wait(s,51);b.y=118;push(s,0,A);const y=b.y;
-  wait(s,3);
-  assert.ok(b.y>y && b.vy>0);
-  push(s,0,A);
-  assert.ok(b.vy<0);
+test('sweet potato halves steering for exactly two seconds without changing lift or gravity',()=>{
+  const s=game('flight'),[,target,control]=s.players;
+  s.next=99;
+  push(s,T);wait(s,TRICK_TICKS-1);
+  assert.equal(target.incoming.from,0);
+  for(const p of [target,control]) {p.x=140;p.y=126;p.vy=0;}
+  let puffs=0;
+  for(let tick=0;tick<=2*FPS;tick++) {
+    const x=target.x,normal=control.x;
+    const key=(tick%40<20?R:L)|([7,21,80].includes(tick)?A:0);
+    push(s,0,key,key);
+    puffs+=s.signals.filter(e=>e.type==='puff').length;
+    assert.equal(target.y,control.y,'vertical motion at '+tick);
+    assert.equal(target.vy,control.vy);
+    const ratio=tick<2*FPS?.5:1;
+    assert.ok(Math.abs((target.x-x)/(control.x-normal)-ratio)<1e-9,'speed at '+tick);
+  }
+  assert.equal(puffs,3);
+});
+
+test('sweet potato slows a boosted dive, and a block avoids the whole effect',()=>{
+  const {DOWN}=require('../src/game.js');
+  const s=game('flight'),[,target,control,idle]=s.players;
+  hit(s);
+  for(const p of [target,control,idle]) {p.boostUntil=s.tick+180;p.y=90;p.vy=0;}
+  push(s,0,DOWN,DOWN);
+  assert.ok(control.y>target.y && target.y>idle.y);
+  assert.ok(Math.abs((target.y-idle.y)/(control.y-idle.y)-.5)<1e-9);
+  const blocked=game('flight');
+  push(blocked,T);push(blocked,0,T);
+  assert.equal(blocked.players[1].reaction,'block');
+  for(let tick=0;tick<3*FPS;tick++) {
+    step(blocked);
+    assert.equal(blocked.players[1].hitUntil,0);
+    assert.ok(!blocked.signals.some(e=>e.type==='puff'));
+  }
 });

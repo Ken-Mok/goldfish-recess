@@ -6,7 +6,7 @@
 
 **Local play** uses one device. **一個人玩** pairs one person with three computer classmates. **同機多人** supports two to four people. Local practice lets a group select one mini-game and repeat it without adding a party to the record book.
 
-**Floating controller** is the set of touch controls for one local seat on a phone. The 360° joystick sets direction and speed on all twelve movement boards, including the beach. A harder push reaches the same top speed as a key. Other games use separate round buttons for choices, beats or actions. Turning and acting at the same time use independent touches.
+**Floating controller** is the set of touch controls for one local seat on a phone. Eleven boards, including the beach, have a 360° joystick. The shared sky accepts left, right and down. A harder push reaches the same top speed as a key. Other games use separate round buttons for choices, beats or actions. Turning and acting at the same time use independent touches.
 
 **Personal view** is the phone display for one person playing solo or in a room. A gold **你** identifies the viewer's seat and score. When players overlap each phone draws its own classmate in front. On the pool board the label stays below the gun. The strip below the field shows round position and an action cue based on the current board. **手掣調位** swaps thumb positions on this device while preserving left and right directions and answer order. None of these display preferences change the room, controls sent to it or scoring. A shared device keeps the numbered view for everyone.
 
@@ -31,6 +31,8 @@
 **Tide** is the random surge of water on the beach. A 1.5-second warning shows a red line at the furthest reach. Move below the line to stay safe. A player touched by the moving edge is swept out to sea and returned to the dry sand over 2.4 seconds. A swimmer cannot move, collect, attack or be hit. The player keeps the ball and points. The receding wave uncovers fresh shells.
 
 **Shared field** is a board with four seats moving in the same coordinate system. Positions use a 384 by 216 play area. The simulation limits diagonal speed, resolves collisions and gives a contested item to the closest eligible player. An exact tie for a single item uses the round's seeded random stream. Beach shells retain their shared awards. Each player can pass a regular flight ring or clear a hurdle once.
+
+**Glide** is the natural descent in 紙飛機穿雲. Each new press of 飛高 adds one climb. Steering up has no effect. Holding down adds dive speed until release. A lightning bolt increases steering and dive speed for three seconds. An unblocked 番薯 halves those speeds for two seconds, including during a boost. Climb and gravity stay the same for human and computer pilots.
 
 **Traffic lights** control a 28-second race with four complete green intervals of 3 to 5.4 seconds each. Run and sprint on green or yellow to collect coins while avoiding cones. Moving into red costs three points. Holding the same movement costs once. Small changes of angle are allowed, while turning 90 degrees or more, moving again after release or sprinting on red costs another three, down to zero. Only the simulation knows future switches.
 

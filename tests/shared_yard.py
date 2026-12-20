@@ -8,12 +8,56 @@ from browser_smoke import fits, stick_point
 GAMES = ("parcel", "buns", "hoops", "orders", "lights", "treasure", "balloons", "hurdles", "flight", "dragon", "fishing")
 
 
+def fly(page, webkit):
+    assert page.locator(".stick.dive").count() == 1
+    assert "急降" in page.locator(".stick").get_attribute("aria-label")
+    assert not page.locator('[data-bit="8"]').count()
+    start = motion(page, 0)
+    page.keyboard.down("ArrowUp")
+    coast = motion(page, 200)
+    page.keyboard.up("ArrowUp")
+    assert coast["x"] == start["x"] and coast["y"] > start["y"] + 5
+    page.evaluate("window.pads=[{axes:[1,-1],buttons:[]}]")
+    forward = motion(page, 160)
+    assert forward["x"] > coast["x"] + 10 and forward["y"] > coast["y"]
+    page.evaluate("window.pads=[]")
+    page.locator(".action-key").tap()
+    assert motion(page, 200)["y"] < forward["y"] - 20
+    if webkit:
+        return
+    session = page.context.new_cdp_session(page)
+    gesture(session, "Start", stick_point(page, 0, 0, -1))
+    assert not active(page)
+    before = motion(page, 700)
+    slide(page, session, stick_point(page, 0, -.8, -.6))
+    assert active(page) == [1]
+    back = motion(page, 100)
+    assert back["x"] < before["x"] - 5 and back["y"] > before["y"]
+    slide(page, session, stick_point(page, 0, .8, .6))
+    assert active(page) == [2, 16]
+    dive = motion(page, 100)
+    assert dive["x"] > back["x"] + 5 and dive["y"] > back["y"] + 10
+    gesture(session, "End")
+    cruise = motion(page, 100)
+    assert 0 < cruise["y"] - dive["y"] < 9
+    gesture(session, "Start", stick_point(page, 0, 1, 0), point(page, 4, 2))
+    assert active(page) == [2, 4]
+    raised = motion(page, 250)
+    assert raised["x"] > cruise["x"] + 15 and raised["y"] < cruise["y"] - 20
+    assert motion(page, 1150)["y"] > cruise["y"], "holding should not keep lifting"
+    gesture(session, "End")
+    assert not active(page)
+
+
 def play(browser, game, webkit=False):
     page, errors = practice(browser, game, (390, 844))
     observe_badges(page)
-    assert page.locator(".stick.free").count() == 1, game
     assert page.locator(".action-key").count() == 1, game
-    if not webkit:
+    if game == "flight":
+        fly(page, webkit)
+    else:
+        assert page.locator(".stick.free").count() == 1, game
+    if not webkit and game != "flight":
         session = page.context.new_cdp_session(page)
         if game=="lights":
             page.evaluate("while(state.phase!=='green') advance(34)")
@@ -22,12 +66,6 @@ def play(browser, game, webkit=False):
         gesture(session, "Start", stick_point(page, 0, .8, .6, 1), action)
         assert active(page) == [2, 16, 4], (game, active(page))
         after=motion(page,100)
-        if game=="flight":
-            # Flapping beats downward steering for a moment. The same thumb
-            # must regain height control without lifting either contact.
-            assert after["x"]>before["x"]+4 and after["y"]<before["y"]-3, (game,before,after)
-            assert after["dy"]>0
-            after=motion(page,400)
         assert after["x"]>before["x"]+4 and after["y"]>before["y"]+3, (game,before,after)
         slide(page,session,stick_point(page,0,-.8,-.6,1),action)
         assert active(page)==[1,8,4], (game,active(page))

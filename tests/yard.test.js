@@ -250,6 +250,80 @@ test('a shortcut pays the leading runner once while other players can jump the s
   assert.equal(a.score,4);
 });
 
+test('flight leaves Up unassigned and keeps Down, flap and prank on their normal keys',()=>{
+  const {keys,steer}=start('flight').game;
+  assert.equal(steer,L|R|D);
+  assert.equal(keys,L|R|D|A|T);
+  for(const [i,row] of [
+    ['KeyW','KeyS','Space','KeyE'],['KeyI','KeyK','KeyU','KeyO'],
+    ['ArrowUp','ArrowDown','Enter','ShiftRight'],['KeyT','KeyG','KeyR','KeyY'],
+    ['Numpad8','Numpad5','Numpad0','Numpad1']
+  ].entries()) {
+    const seat=Math.min(i,3);
+    assert.deepEqual(row.map(code=>lookup(code,4,keys)),[null,[seat,D],[seat,A],[seat,T]]);
+  }
+  assert.equal(lookup('ArrowUp',1,keys),null);
+  assert.deepEqual(lookup('ArrowDown',1,keys),[0,D]);
+});
+
+test('pilots can steer forward, back and down, but only a flap gains height',()=>{
+  const s=start('flight'),[a,b,c,d]=s.players;
+  for(const p of s.players) {p.x=130;p.y=130;}
+  for(let i=0;i<10;i++) step(s,[
+    {held:U,pressed:0},{held:L|U,pressed:0,stick:[-60,-80]},
+    {held:R|D,pressed:0,stick:[60,80]},{held:D,pressed:0}
+  ]);
+  assert.ok(a.x===130 && a.y>130);
+  assert.ok(b.x<130 && b.y===a.y);
+  assert.ok(c.x>130 && c.y>a.y);
+  assert.ok(d.x===130 && d.y>c.y);
+  const before=a.y;
+  press(s,R|A,A);
+  assert.ok(a.x>130 && a.y<before && b.y<before);
+  for(let i=0;i<80;i++) step(s,[{held:A,pressed:0}]);
+  assert.ok(a.y>before,'the plane comes back down even with the button held');
+  assert.equal(a.y,b.y,'holding the action button gives just one flap');
+  const y=a.y;
+  press(s,A);
+  assert.ok(a.y<y);
+});
+
+test('the stick adds dive speed only while held and repeated taps can climb from the floor',()=>{
+  const s=start('flight'),[idle,up,dive]=s.players;
+  for(const p of s.players) p.y=95;
+  for(let i=0;i<14;i++) step(s,[{}, {held:U,stick:[0,-100]}, {held:D}]);
+  assert.ok(idle.y>95 && dive.y>idle.y+20);
+  assert.equal(idle.y,up.y);
+  const gap=dive.y-idle.y;
+  move(s,0,10);
+  assert.ok(Math.abs(dive.y-idle.y-gap)<1e-6);
+  while(idle.y<s.game.bounds[3] && !s.done) step(s);
+  assert.ok(!s.done);
+  const startX=idle.x,otherX=up.x;
+  press(s,A,A);
+  move(s,0,12);
+  press(s,L|A,R);
+  move(s,0,18);
+  assert.ok(idle.y<up.y-10 && idle.x<startX && up.x>otherX);
+});
+
+test('four unattended planes stay visible as they settle at the bottom',()=>{
+  const s=create('flight',{humans:4,seed:1});
+  move(s,0,120);
+  const positions=s.players.map(p=>p.x).sort((a,b)=>a-b);
+  assert.ok(s.players.every(p=>p.y===s.game.bounds[3]));
+  for(let i=1;i<positions.length;i++) assert.ok(positions[i]-positions[i-1]>=42);
+});
+
+test('parking at either edge of the sky cannot collect rings or lightning',()=>{
+  const s=create('flight',{humans:4,seed:1});
+  while(!s.done) step(s,[{held:U},{held:A,pressed:s.tick?0:A},{pressed:A},{held:D}]);
+  for(const p of s.players) {
+    assert.equal(p.score,0);
+    assert.equal(p.boostUntil,0);
+  }
+});
+
 test('four planes fly for the same rings and only one wins the gold or the boost',()=>{
   const s=start('flight'),[a,b,c,d]=s.players;
   s.next=99;
@@ -262,7 +336,8 @@ test('four planes fly for the same rings and only one wins the gold or the boost
   assert.ok(d.boostUntil>s.tick && !c.boostUntil);
   assert.equal(s.objects.length,0);
   press(s,R|U,0,0,R|U);
-  assert.ok(d.x>a.x && a.x>120 && a.y<118 && d.y<168);
+  assert.ok(d.x>a.x && a.x>120 && a.y>118 && d.y>168);
+  assert.ok(Math.abs(d.y-a.y-50)<1e-6,'lightning boosts steering, not gravity');
   const y=a.y;
   press(s,A);
   assert.ok(a.vy<0 && a.y<y);

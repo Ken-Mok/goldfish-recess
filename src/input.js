@@ -13,31 +13,37 @@ const Controls = (() => {
   const labels=rows.slice(0,SEATS).map(row=>row.map(code=>glyph[code]||code.slice(-1)));
   const bits=[LEFT,RIGHT,ACTION],pranks=[...bits,TRICK],axes=[LEFT,RIGHT,UP,DOWN,ACTION];
   const movingPranks=[...axes,TRICK];
-  function layout(mask) {return mask&UP?(mask&TRICK?movingPranks:axes):mask&TRICK?pranks:bits;}
+  const vertical=UP|DOWN;
+  function layout(mask) {return mask&vertical?(mask&TRICK?movingPranks:axes):mask&TRICK?pranks:bits;}
+  // Keep the horizontal component of a diagonal when climbing requires a tap.
+  function allowedStick(stick,steer) {
+    if(!stick || !stick[1] || (steer&(stick[1]<0?UP:DOWN))) return stick;
+    return stick[0]?[stick[0],0]:null;
+  }
   class Stick {
-    constructor(rect,vertical) {
+    constructor(rect,steer) {
       this.x=rect.left+rect.width/2;
       this.y=rect.top+rect.height/2;
       this.size=Math.min(rect.width,rect.height);
-      this.vertical=vertical;
+      this.steer=steer;
     }
     move(x,y) {
-      const dx=x-this.x,dy=this.vertical?y-this.y:0;
+      const dx=x-this.x,dy=this.steer&vertical?y-this.y:0;
       const length=Math.hypot(dx,dy),radius=length/this.size;
       if(radius<=.04) return null;
       // Integer percentages keep a short message while retaining the angle.
       const power=100*Math.min(1,(radius-.04)/.28)/length;
       const vector=[Math.round(dx*power)||0,Math.round(dy*power)||0];
-      return vector[0] || vector[1]?vector:null;
+      return vector[0] || vector[1]?allowedStick(vector,this.steer):null;
     }
   }
   // Measure the pad once, before any of its keys sink under a thumb.
   // Only a drag that started inside gets the extra margin at the edge.
   class Slide {
-    constructor(left,right,fourWay) {
+    constructor(left,right,steer) {
       this.left=left.left;this.right=right.right;
       this.top=left.top;this.bottom=left.bottom;
-      this.fourWay=fourWay;
+      this.steer=steer;
       this.value=0;
     }
     contains(x,y,margin=0) {
@@ -54,13 +60,15 @@ const Controls = (() => {
       if(!this.contains(x,y,18)) return this.value=0;
       const dx=(x-this.left)/(this.right-this.left)-.5;
       const dy=(y-this.top)/(this.bottom-this.top)-.5;
-      if(!this.fourWay) {
+      if(!(this.steer&vertical)) {
         if(Math.abs(dx)<.035 && this.value) return this.value;
         return this.value=dx<0?LEFT:RIGHT;
       }
       const horizontal=this.axis(dx,.17,LEFT,RIGHT);
-      const vertical=this.axis(dy,horizontal ? .2 : .11,UP,DOWN);
-      return this.value=horizontal|vertical;
+      // With no up key the dive button fills the centre column.
+      if(!horizontal && !(this.steer&UP)) return this.value=DOWN;
+      const v=this.axis(dy,horizontal ? .2 : .11,UP,DOWN);
+      return this.value=(horizontal|v)&this.steer;
     }
   }
   function lookup(code,humans,mask=7) {
@@ -124,7 +132,7 @@ const Controls = (() => {
         if(value&steer&(UP|DOWN)) held&=~(UP|DOWN);
         held|=value;
       }
-      const stick=this.sticks[player];
+      const stick=allowedStick(this.sticks[player],steer);
       return stick?(held&~steer)|stickKeys(stick):held;
     }
     scan(ordered=false,steer=0) {
@@ -135,7 +143,7 @@ const Controls = (() => {
         else this.taps[i].length=0;
         this.pressed[i]=0;
         const held=this.held(i,steer);
-        const stick=this.sticks[i] || this.flicks[i];
+        const stick=allowedStick(this.sticks[i] || this.flicks[i],steer);
         this.flicks[i]=null;
         if(stick) return {held:((held|pressed)&~steer)|stickKeys(stick),pressed:pressed&~steer,stick};
         // A released tap still gets one tick. A running thumb wins over

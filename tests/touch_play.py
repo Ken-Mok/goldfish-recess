@@ -25,6 +25,9 @@ def practice(browser, game, size, file="index.html"):
     assert page.locator('.panel-brief kbd:visible').count() == 0, "Phone instructions still show keyboard controls"
     if game in ("shells", "balloons", "buns"):
         assert "搖桿" in page.locator(".instructions").inner_text()
+    if game == "flight":
+        brief = page.locator(".panel-brief").inner_text()
+        assert "放手就停" not in brief and "慢慢滑落" in brief and "急降" in brief
     click(page, "launch")
     page.evaluate("advance(2300)")
     fits(page)
