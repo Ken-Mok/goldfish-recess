@@ -78,6 +78,47 @@ test('multiple workers forward inputs to one game, skip stale frames and relay t
   assert.equal(b.links.size,0);
 });
 
+test('a regional relay preserves important chalkboard frames under socket backpressure',async()=>{
+  for(const game of ['memory','math']) {
+    const {worker,peer,advance}=cluster();
+    const a=worker(),b=worker(),host=peer(),guest=peer();
+    const delivered=[],send=guest.send.bind(guest);
+    let dropped=0;
+    guest.send=(raw,optional)=>{
+      if(optional) {dropped++;return;}
+      const packet=JSON.parse(raw);
+      if(packet.type==='frame') delivered.push(packet.round);
+      send(raw);
+    };
+    a.message(host,{type:'create'});
+    const {code}=host.creds[0];
+    b.message(guest,{type:'join',code});
+    await advance(1250,a,b);
+    a.message(host,{type:'configure',count:3,difficulty:0,game});
+    a.message(host,{type:'start'});
+    await advance(500,a,b);
+    a.message(host,{type:'ready',run:1});
+    b.message(guest,{type:'ready',run:1});
+    await advance(2900,a,b);
+    const round=a.rooms.get(code).round;
+    if(game==='math') a.message(host,{type:'input',run:1,held:0,pressed:round.answer});
+    await advance(5400,a,b);
+    assert.ok(dropped>0);
+    const reveal=delivered.find(s=>s.index===0 && s.phase==='reveal');
+    assert.ok(reveal);
+    if(game==='memory') {
+      const notes=delivered.flatMap(s=>s.signals.filter(e=>e.type==='note').map(e=>e.pitch));
+      assert.deepEqual(notes,reveal.patterns[1]);
+      assert.deepEqual(delivered.filter(s=>s.phase==='show').map(s=>s.display),[0,-1,1,-1,2,-1]);
+      assert.ok(delivered.some(s=>s.signals.some(e=>e.type==='green')));
+    } else {
+      assert.equal(delivered[0].players[0].answer,true);
+      assert.equal(reveal.players[0].score,2);
+      assert.ok(delivered.some(s=>s.tick===192 && s.index===1 && s.phase==='play'));
+    }
+  }
+});
+
 test('a restored WebRTC coordinator can settle the live host result after a guest comes back first',async()=>{
   const {worker,peer,advance,cache}=cluster();
   const a=worker(),b=worker(),host=peer(),guest=peer();

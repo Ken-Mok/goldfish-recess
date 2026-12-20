@@ -65,7 +65,7 @@ class Mailbox {
       for(const item of [...box.list,box.frame]) {
         if(!item || this.closed || item.n<=this.seen) continue;
         this.seen=item.n;
-        this.receive(item.data);
+        this.receive(item.data,item===box.frame);
       }
     } catch {} // The last unacknowledged inputs are in the next packet too.
     finally {this.reading=false;}
@@ -192,7 +192,7 @@ class RegionalLobby extends Lobby {
   proxy(peer,m,state) {
     const id=randomUUID();
     const link={id,cache:peer.cache,request:m,owner:state.id,waiting:true,attempt:0};
-    link.box=new Mailbox(peer.cache,id,true,this.now,data=>{
+    link.box=new Mailbox(peer.cache,id,true,this.now,(data,optional)=>{
       if(data.close) return peer.close(data.close,'Room closed');
       const packet=JSON.parse(data);
       if(packet.type==='welcome') {
@@ -204,7 +204,7 @@ class RegionalLobby extends Lobby {
         link.stage=packet.stage;
         peer.room.mode=packet.mode;
       }
-      peer.send(data,packet.type==='frame');
+      peer.send(data,optional);
     },code=>peer.close(code,'Reconnecting'));
     this.links.set(peer,link);
     this.request(link);

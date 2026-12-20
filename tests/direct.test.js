@@ -446,7 +446,7 @@ test('the host sees each steering step and hears each sound once without additio
   play.close();
 });
 
-function directTabs(game='balloons',{hidden=false,count=2,wakeLock}={}) {
+function directTabs(game='balloons',{hidden=false,count=2,wakeLock,dropRoutine=false}={}) {
   const vm=require('node:vm'),fs=require('node:fs');
   const {host,seats}=table(count),guests=seats.slice(1);
   host.post({type:'configure',count:3,difficulty:1,game});
@@ -456,7 +456,10 @@ function directTabs(game='balloons',{hidden=false,count=2,wakeLock}={}) {
   class Channel {
     constructor(seat) {this.seat=seat;}
     update() {}
-    broadcast(encode) {for(const guest of guests) this.send(guest.seat,encode(guest.seat));}
+    broadcast(encode,optional) {
+      if(dropRoutine && optional) return;
+      for(const guest of guests) this.send(guest.seat,encode(guest.seat));
+    }
     send(i,data) {
       const packet=JSON.parse(data);
       if(this.seat===0) sent[i].push(packet);
@@ -476,13 +479,68 @@ function directTabs(game='balloons',{hidden=false,count=2,wakeLock}={}) {
   for(const [i,view] of views.entries()) tabs.push(new Play(i,m=>results.push(m),m=>view.push(m)));
   for(const guest of guests) tabs[guest.seat].update(guest.state);
   tabs[0].update(host.state);
-  return {host:tabs[0],guest:tabs[1],views,sent,commands,results,
+  return {host:tabs[0],guest:tabs[1],tabs,views,sent,commands,results,
     tick(n) {for(let j=0;j<n;j++) {now+=1000/60;timer();}},
     wait(ms) {now+=ms;return now;},
     loseNextBoard() {dropBoard=true;},
     rejoin(i=1) {tabs[i].update(seats[i].state);}
   };
 }
+
+test('direct chalkboard changes survive dropped routine frames and play each sound once',()=>{
+  for(const id of ['memory','math']) {
+    const {host,tabs,views,tick,rejoin}=directTabs(id,{count:4,dropRoutine:true});
+    const s=host.match.round;
+    const press=(i,pressed)=>tabs[i].input({type:'input',run:1,held:0,pressed});
+    const sounds=(view,type)=>view.flatMap(m=>m.round?.signals.filter(e=>e.type===type)??[]);
+    tick(136);
+    for(const view of views) {
+      assert.deepEqual(view.filter(m=>m.type==='count').map(m=>m.countdown),[96,56,17]);
+      assert.equal(view.at(-1).stage,'play');
+    }
+    if(id==='memory') {
+      tick(132);
+      for(const [i,view] of views.entries()) {
+        assert.deepEqual(sounds(view,'note').map(e=>e.pitch),s.patterns[i]);
+        assert.equal(view.at(-1).round.phase,'play');
+        if(i) assert.deepEqual(view.filter(m=>m.type==='frame').map(m=>m.round.display),[0,-1,1,-1,2,-1,-1]);
+      }
+      for(let i=0;i<3;i++) for(const key of s.patterns[i]) press(i,key);
+      tick(1);
+      rejoin(2);
+      for(const view of views) {
+        assert.equal(view.at(-1).round.tick,133);
+        assert.deepEqual(Array.from(view.at(-1).round.players,p=>p.answers.length),[3,3,3,0]);
+        assert.ok(view.at(-1).round.players.every(p=>p.answers.every(n=>n===0)));
+      }
+      for(const key of s.patterns[3]) press(3,key);
+      tick(1);
+    } else {
+      for(let i=0;i<4;i++) press(i,s.answer);
+      tick(1);
+      for(const view of views) {
+        const board=view.at(-1).round;
+        assert.equal(board.tick,1);
+        assert.ok(board.players.every(p=>p.answer===true));
+        assert.ok(!('answer' in board));
+      }
+      tick(140);
+    }
+    rejoin();
+    for(const view of views) {
+      const board=view.at(-1).round;
+      assert.equal(board.phase,'reveal');
+      assert.ok(board.players.every(p=>p.score===(id==='memory'?5:2)));
+      assert.equal(sounds(view,'bonus').length,4);
+      if(id==='memory') assert.equal(sounds(view,'entry').length,4);
+    }
+    assert.equal(views[0].filter(m=>m.type==='frame').length,s.tick);
+    if(id==='math') {
+      tick(51);
+      for(const view of views) assert.equal(view.at(-1).round.index,1);
+    }
+  }
+});
 
 test('direct memory sends each guest and the local host one prompt and one note per symbol',()=>{
   const {host,views,sent,results,tick,rejoin}=directTabs('memory',{count:4});

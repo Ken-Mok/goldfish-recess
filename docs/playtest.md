@@ -89,6 +89,30 @@ Server guests saw 29.9 to 30.0 regular frames per second. The largest whole-room
 
 The game order, random events and exact input timing vary on replay. Compare the same game and the same direction before attributing any change to a connection mode.
 
+## Memory and maths traffic
+
+Keep 12 routine updates a second for these two games. The clock and direct host still run at 60 steps a second. Changes to the question, phase, visible symbol, accepted answers or sound cues go out on that step. A simultaneous event and routine update produce one frame. The relay keeps events even when it replaces an older routine frame. Movement and rhythm retain 30 routine updates a second.
+
+[The four-browser measurement](../tests/chalk_traffic.py) used Chromium 160 on loopback on 20 December 2026. It compared the 30 Hz sender at `51b7304` after prompt sealing with the 12 Hz trial. Run `python tests/chalk_traffic.py` against each build, then repeat with `--server`. The same script can target a different local URL as its first argument. Four independent 844 × 390 mobile contexts typed every correct answer, beginning 250 ms into each input period and spacing memory taps by at least 180 ms. Every player scored 33 in memory and 20 in maths. The check counts each prompt, entry sound, reveal and scoring sound.
+
+| Transport and game | Frame bytes at 30 Hz | Frame bytes at 12 Hz | Saving | Trial frames per recipient per second including events |
+| --- | ---: | ---: | ---: | ---: |
+| Direct memory | 3,062,163 | 1,525,683 | 50.2% | 15.0 |
+| Direct maths | 3,037,929 | 1,315,236 | 56.7% | 13.0 |
+| Server memory | 4,075,128 | 1,983,036 | 51.3% | 14.4 |
+| Server maths | 4,050,588 | 1,745,080 | 56.9% | 12.9 |
+
+These are UTF-8 frame payloads across three direct recipients or four server recipients. They exclude inputs, initial boards, signalling and transport overhead. Each number comes from one played round per setting. Memory lasted 30.15–30.75 seconds because a complete set can reveal early. Maths lasted about 32 seconds.
+
+| Keydown to first canvas acknowledgement, ms | Host median / p95 at 30 Hz | Host median / p95 at 12 Hz | Guest median / p95 at 30 Hz | Guest median / p95 at 12 Hz |
+| --- | ---: | ---: | ---: | ---: |
+| Direct memory | 17.8 / 36.7 | 17.7 / 19.9 | 33.6 / 52.5 | 18.3 / 35.5 |
+| Direct maths | 18.0 / 29.8 | 16.8 / 38.5 | 33.7 / 45.4 | 18.3 / 35.0 |
+| Server memory | 34.7 / 47.6 | 22.1 / 46.3 | 33.6 / 50.0 | 31.9 / 46.0 |
+| Server maths | 29.8 / 35.6 | 20.0 / 33.0 | 33.1 / 37.2 | 20.6 / 37.6 |
+
+Each device timed its own input until the draw showing acceptance finished. The median and 95th percentile use nearest rank over 23 host and 69 guest memory taps, or 10 host and 30 guest maths choices. All medians held or improved. Direct host maths p95 rose 8.7 ms on ten samples and server guest maths p95 rose 0.4 ms. The direct host still draws each simulation step. The counters do not measure display hardware or household internet delays. The saving exceeds half the frame bytes in every run and the immediate-event tests protect the fast feedback.
+
 ## Changes prompted by testing
 
 Pilots could collect low rings by sitting at the bottom. Ring and lightning centres now stay more than a pickup radius from both edges. The starting positions keep all four gliding pilots visible at the bottom. In 16 seeded rounds the pilot following visible cues averaged 40.5 points. Idling, holding ★ or tapping it every 100 ms earned zero in those rounds. A fixed-step check compares two pilots for 120 ticks after a sweet potato lands. Their climbs match while steering and dive input have half the effect for the target.

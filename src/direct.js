@@ -98,7 +98,7 @@ class DirectPlay {
       this.credit--;
       const m=this.match.advance(now);
       if(!m) {
-        // The room only needs alternate ticks. Show the in-between step on
+        // The room only needs selected ticks. Show the in-between step on
         // the host's own screen without sending it over any channel.
         if(this.match.stage==='play') {
           const {round,run}=this.match;
@@ -119,12 +119,12 @@ class DirectPlay {
   }
   publish(packet) {
     const encode=RoundSync.encoder(packet,this.match.round);
-    this.links.broadcast(encode,packet.type==='frame');
+    this.links.broadcast(encode,packet.optional);
     // Give the host the same public view. Never let the renderer mutate
     // objects in the private simulation.
     const local=JSON.parse(encode(this.seat));
-    // The network packet collects two ticks of sounds. The host already
-    // played the first tick, so keep only cues from this step.
+    // The host already played any intervening ticks. Keep only cues from
+    // this step, with the host's own pitch for a memory prompt.
     if(local.type==='frame') {
       const count=this.match.round.signals.length;
       local.round.signals=count?local.round.signals.slice(-count):[];

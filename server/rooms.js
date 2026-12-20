@@ -259,7 +259,7 @@ class Room {
     if(!m) return;
     if(m.type==='play') this.announce();
     else if(m.type==='finish') this.finish(m.scores,now);
-    else this.broadcast(m,m.type==='frame');
+    else this.broadcast(m,m.optional);
   }
   finish(scores,now) {
     this.scores=scores;
