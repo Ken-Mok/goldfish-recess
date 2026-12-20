@@ -103,6 +103,10 @@ Two mobile-size tabs ran the [visibility test](../tests/host_visibility.py) with
 
 Those checks inject visibility events. A separate Chrome for Testing 161 run changed tabs at 844 × 390 and froze the hidden host for 2.6 seconds. The guest stayed on tick 15 until the browser resumed and returned to the game. Its first sampled update after five more ticks was tick 22. This checks a browser lifecycle on Linux. A phone OS may discard a background tab entirely, which uses the host-loss recovery path.
 
+### Keeping the screen awake
+
+The [mobile support table](https://developer.mozilla.org/en-US/docs/Web/API/WakeLock/request#browser_compatibility) lists Chrome for Android from 84 and Safari on iOS from 16.4. [WebKit introduced the feature in Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/#screen-wake-lock-api). Earlier iOS releases and some [Home Screen web apps before iOS 18.4](https://webkit.org/b/254545) may still dim or lock. A supported browser can also [release a lock to save power](https://www.w3.org/TR/screen-wake-lock/#auto-releasing-wake-locks). A host can keep the tab visible and wake the phone by hand, or choose server mode.
+
 ## Limits
 
 These reproducible scenarios use software players. The scripted player has more precise timing than many people. Browser emulation checks layout and input, while real grip comfort, screen glare, hardware speakers and network conditions between different households remain unmeasured.

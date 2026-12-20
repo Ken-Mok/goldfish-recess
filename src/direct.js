@@ -18,6 +18,7 @@ class DirectPlay {
       return;
     }
     if(this.seat!==info.host) {
+      if(this.match) this.stop();
       if(!this.playing || info.links[this.seat]!=='ready') {
         this.playing=false;
         this.deliver({...info,stage:'linking'});
@@ -33,6 +34,7 @@ class DirectPlay {
       this.match=new RoundSync.PeerRound(info,seed);
       this.time=performance.now();this.credit=0;
       this.timer=setInterval(()=>this.step(),1000/Recess.FPS);
+      this.requestWakeLock();
     } else this.match.roster(info);
     if(this.result) this.notify(this.result);
     else this.publish(this.board());
@@ -43,14 +45,42 @@ class DirectPlay {
   board(packet=this.match.board()) {
     return {...packet,paused:this.hidden,epoch:this.epoch};
   }
+  // Try once per visible hosting period. A denial or OS release never
+  // interrupts the round or starts a retry loop.
+  async requestWakeLock() {
+    if(this.hidden || this.wake) return;
+    const request=this.wake={};
+    try {
+      const lock=await globalThis.navigator?.wakeLock?.request('screen');
+      // A later round or return to the tab can already own a different lock.
+      if(this.wake!==request) return await lock?.release();
+      if(!lock || lock.released) {this.wake=null;return;}
+      request.lock=lock;
+      lock.addEventListener?.('release',()=>{
+        if(this.wake===request) this.wake=null;
+      },{once:true});
+    } catch {
+      if(this.wake===request) this.releaseWakeLock();
+    }
+  }
+  async releaseWakeLock() {
+    const lock=this.wake?.lock;
+    this.wake=null;
+    if(lock && !lock.released) try {await lock.release();} catch {}
+  }
   visibility(hidden) {
     if(this.hidden===hidden) return;
     this.hidden=hidden;
     if(!this.match || this.result) return;
     // A tap already on the wire can arrive after the host returns. Only
     // clients that have seen the resumed board can send fresh controls.
-    if(hidden) this.match.releaseInputs();
-    else this.epoch++;
+    if(hidden) {
+      this.releaseWakeLock();
+      this.match.releaseInputs();
+    } else {
+      this.requestWakeLock();
+      this.epoch++;
+    }
     this.time=performance.now();this.credit=0;
     this.publish(this.board());
   }
@@ -79,6 +109,7 @@ class DirectPlay {
       }
       if(m.type==='finish') {
         clearInterval(this.timer);
+        this.releaseWakeLock();
         this.result=m;
         this.notify(m);
         return;
@@ -152,6 +183,7 @@ class DirectPlay {
   }
   stop() {
     clearInterval(this.timer);
+    this.releaseWakeLock();
     this.match=this.result=null;this.playing=false;
     this.epoch=0;this.paused=false;
   }
