@@ -23,6 +23,8 @@ The site is public. Anyone with a working invitation or code can join an availab
 
 **WebRTC 直連** is selected each time you open the room creator on a supported browser. The host's device runs the game and connects directly to each friend. Keep that tab in front and the screen awake. In a full room the host sends the board to three devices. Vercel still serves the site, arranges the connections, manages seats and records the party's stars. The game uses data channels only. It never asks for the camera or microphone.
 
+When the host's browser reports that the game is hidden, the countdown or round pauses for everyone. Return to the same tab to resume and press the controls again. A guest switching tabs releases their own controls while play continues. **房主暫時離開，遊戲暫停緊** confirms a pause. **等緊房主傳送最新畫面…** means the guest is waiting for an update and the clock may still be running.
+
 Use this mode with people you trust. The host controls the simulation and reports the scores. The host and each guest may learn [each other's IP address](https://developer.mozilla.org/en-US/docs/Web/API/RTCIceCandidate/address) during setup. A [Cloudflare STUN server](https://developers.cloudflare.com/realtime/turn/) helps devices find a direct route. Some networks block it.
 
 **Vercel 伺服器** runs the game on Vercel and avoids direct connections between players. Choose it if you prefer a server to calculate scores, or if the host's browser has no WebRTC support. If someone cannot connect in a direct room, try **再試直連**. The host can select **改用 Vercel** in the lobby or before a round. The invitation, seats and stars stay the same. The game waits for the host to make this choice.
@@ -133,6 +135,7 @@ python3 -m venv .venv
 .venv/bin/python tests/playthrough.py
 .venv/bin/python tests/room_qr.py
 .venv/bin/python tests/direct_play.py
+.venv/bin/python tests/host_visibility.py
 .venv/bin/python tests/online_touch.py
 .venv/bin/python tests/online_smoke.py
 .venv/bin/python tests/online_smoke.py --server
@@ -146,7 +149,7 @@ The phone checks use Chromium touch contacts, a fixed clock and multiple portrai
 
 The player comparison runs five strategies against the same seeded rounds. The playthrough uses keyboard events to score in every practice game from visible cues and checks touch controls on the beach in the offline build. Set `PLAY_SHOTS` to a directory to save screenshots. Run `.venv/bin/python tests/playthrough.py --webkit` to repeat these checks with WebKit.
 
-The direct play test opens real peer connections. It checks the default choice, manual server selection, failed offers, a browser without WebRTC, switching an existing room, data channel recovery and host migration. It counts message types and sizes without recording message bodies. Run `tests/direct_play.py --mixed` with Chromium and WebKit installed to test both engines as host.
+The direct play test opens real peer connections. It checks the default choice, manual server selection, failed offers, a browser without WebRTC, switching an existing room, data channel recovery and host migration. It counts message types and sizes without recording message bodies. Run `tests/direct_play.py --mixed` with Chromium and WebKit installed to test both engines as host. The [visibility check](tests/host_visibility.py) uses mobile viewports and simulated tab events to verify pause, lost updates, reconnect and resume. It also accepts `--mixed`.
 
 The online smoke test opens four independent browser contexts and an extra client to check the room limit. It checks invitations, a lost connection during renewal, controls, a refresh, awards, replay and host transfer. The online moves test checks gliding, a mid-flight sweet potato, blocking, recovery, ball and tide physics, traffic light timing and four different memory prompts. Two players enter all three answers before the next screen repaint. The full online party uses a landscape phone host, two touch guests and one keyboard guest. It takes about nine minutes and checks the floating controls, score totals, connection renewal and payload routing. Each online script accepts the website URL as its first argument. The smoke, moves and party tests default to direct rooms and accept `--server` to repeat them in Vercel mode.
 

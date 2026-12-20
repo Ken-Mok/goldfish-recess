@@ -120,6 +120,7 @@ const RoundSync = (() => {
   }
 
   // Only the hosting tab has a PeerRound. It has no rejoin credentials.
+  const connectedSlot=client=>({client,held:0,pressed:0,lastInput:0});
   class PeerRound {
     constructor(info,seed) {
       this.run=info.run;
@@ -138,9 +139,14 @@ const RoundSync = (() => {
         if(link==='pending' && this.stage==='play')
           return old?.client?{resumeByTick:this.round.tick+RECONNECT_TICKS}:old;
         if(link!=='ready') return null;
-        return old?.client===client?old:{client,held:0,pressed:0,lastInput:0};
+        return old?.client===client?old:connectedSlot(client);
       });
       if(this.round) syncPlayers(this);
+    }
+    releaseInputs() {
+      // Drop queued taps and stick flicks as well as held keys. A seat
+      // waiting for its reconnect keeps the original takeover deadline.
+      this.slots=this.slots.map(slot=>slot?.client?connectedSlot(slot.client):slot);
     }
     input(i,m,now) {input(this,i,m,now);}
     board() {return {type:'board',run:this.run,countdown:this.countdown,round:frame(this.round)};}

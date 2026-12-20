@@ -429,6 +429,11 @@ b,strong { font-weight:400; }
 .field {position:relative;isolation:isolate;overflow:hidden;}
 #field {width:100%;height:auto;aspect-ratio:16/9;}
 #count {position:absolute;inset:0;display:grid;place-items:center;color:#ffeb67;font-size:clamp(48px,11dvh,136px);background:#1421424d;text-shadow:.06em 0 var(--ink),-.06em 0 var(--ink),0 .06em var(--ink),0 -.06em var(--ink),0 .11em var(--ink);pointer-events:none;}
+#host-status {
+  position:absolute;inset:0;display:grid;place-items:center;padding:1em;
+  background:#142142e8;color:#ffeb67;line-height:1.4;font-size:clamp(15px,4dvh,32px);
+  text-align:center;pointer-events:none;
+}
 .playbar {
   display:flex; align-items:center; justify-content:space-evenly;
   min-height:var(--bar); background:#163465;

@@ -58,6 +58,12 @@ One boat could initially capture almost every current by camping upstream. Curre
 
 A held stroke used to pay again on a joystick when a current opened. The simulation now recognises the same direction changes on touch, keyboard and gamepad. A red-light flick that starts and ends within a single network step counts once. A basketball holder can decide when to release, including after four seconds. A late seat can beat an earlier seat to a steal by standing closer.
 
+## Host visibility
+
+Two mobile-size tabs ran the [visibility test](../tests/host_visibility.py) with Chromium and WebKit taking turns as the direct host. The guest received a confirmed pause, reconnected and resumed the same round. Suppressing all updates produced a waiting message. Suppressing only the resume board triggered a fresh sync. A hidden guest released its direction without pausing the other player. A server match continued and solo play waited for an explicit resume.
+
+Those checks inject visibility events. A separate Chrome for Testing 161 run changed tabs at 844 × 390 and froze the hidden host for 2.6 seconds. The guest stayed on tick 15 until the browser resumed and returned to the game. Its first sampled update after five more ticks was tick 22. This checks a browser lifecycle on Linux. A phone OS may discard a background tab entirely, which uses the host-loss recovery path.
+
 ## Limits
 
 These reproducible scenarios use software players. The scripted player has more precise timing than many people. Browser emulation checks layout and input, while real grip comfort, screen glare, hardware speakers and network conditions between different households remain unmeasured.
