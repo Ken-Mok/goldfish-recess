@@ -1,40 +1,17 @@
 """Exercise actual WebRTC data channels, counting message types and sizes only."""
 import argparse
 import os
+from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 from browser_smoke import fits
 from online_smoke import click, opening_strokes, paddle_left, track_connection, wait, wait_for_clear_water
 
 
-# Do not retain SDP, candidates, room keys or message bodies in diagnostics.
-MEASURE="""() => {
-    const totals={wsIn:{},wsOut:{},rtc:{},bytes:0,directBytes:0};
-    window.wireTotals=totals;
-    const measure=(route,raw)=>{
-        const key=JSON.parse(raw).type;
-        totals[route][key]=(totals[route][key]||0)+1;
-        totals[route==='rtc'?'directBytes':'bytes']+=new TextEncoder().encode(raw).length;
-    };
-    window.WebSocket=class extends WebSocket {
-        constructor(...args) {
-            super(...args);
-            this.addEventListener('message',e=>measure('wsIn',e.data));
-        }
-        send(raw) {measure('wsOut',raw);return super.send(raw);}
-    };
-    if(typeof RTCDataChannel==='undefined') return;
-    const send=RTCDataChannel.prototype.send;
-    RTCDataChannel.prototype.send=function(raw) {
-        window.lastGameChannel=this;
-        measure('rtc',raw);
-        return send.call(this,raw);
-    };
-}"""
-
-
-def instrument(page):
-    page.add_init_script("("+MEASURE+")()")
+def instrument(page, traffic=False):
+    source = Path(__file__).with_name("traffic.js").read_text(encoding="utf-8")
+    page.add_init_script("(() => {\n" + source + "\ninstallTraffic(window," +
+                         ("true" if traffic else "false") + ");\n})()")
 
 
 def selection(browser,url):
