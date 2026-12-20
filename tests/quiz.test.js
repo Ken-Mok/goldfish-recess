@@ -21,7 +21,7 @@ test('the practice bank is distinct and preserves the released catalogue and see
   assert.equal(Game.catalog.length,15);
   assert.deepEqual(Game.rounds,[3,5,9,15]);
   assert.ok(!Game.playlist(16,52).includes('quizZh'));
-  assert.equal(Game.practiceCatalog.at(-2).id,'quizZh');
+  assert.equal(Game.practiceCatalog.at(-3).id,'quizZh');
   const cards=tour();
   assert.equal(cards.length,10);
   assert.equal(new Set(cards.map(q=>q.id)).size,10);
@@ -151,13 +151,13 @@ test('the last answer tick can score and a later correct seat misses the speed b
   assert.equal(view(s).left,192);
 });
 
-test('neither room mode can select the offline practice quiz',()=>{
+test('neither room mode can select the offline practice quizzes',()=>{
   const {Lobby}=require('../server/rooms.js');
   for(const mode of ['server','webrtc']) {
     const packets=[],host={send:s=>packets.push(JSON.parse(s))};
     const lobby=new Lobby();
     lobby.message(host,{type:'create',mode});
-    for(const game of ['quizZh','quizEn']) {
+    for(const game of ['quizZh','quizEn','quizFacts']) {
       lobby.message(host,{type:'configure',count:3,difficulty:1,game});
       assert.deepEqual(packets.at(-1),{type:'error',code:'settings'});
       assert.equal(host.room.options.game,'');
@@ -225,8 +225,8 @@ test('English is its own practice round with ten sealed timed questions',()=>{
   const s=make(52), english=[], other=make(71);
   assert.equal(s.game.title,'爆笑英文版');
   assert.equal(s.game.lang,'en');
-  assert.equal(Game.practiceCatalog.at(-2).id,'quizZh');
-  assert.equal(Game.practiceCatalog.at(-1).id,'quizEn');
+  assert.equal(Game.practiceCatalog.at(-3).id,'quizZh');
+  assert.equal(Game.practiceCatalog.at(-2).id,'quizEn');
   assert.ok(!Game.catalog.some(({id})=>id==='quizEn'));
   assert.ok(!Game.playlist(15,52).includes('quizEn'));
   for(let i=0;i<10;i++) {

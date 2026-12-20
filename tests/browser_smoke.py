@@ -220,7 +220,7 @@ def run_party(browser, file):
     earlier = page.locator('.tile:not([data-id^="quiz"]) small')
     assert earlier.count() == 15
     assert all("分" in score for score in earlier.all_inner_texts())
-    for quiz in ("quizZh", "quizEn"):
+    for quiz in ("quizZh", "quizEn", "quizFacts"):
         assert page.locator(f'.tile[data-id="{quiz}"] small').inner_text() == "未有紀錄"
     assert not errors, errors
     page.close()

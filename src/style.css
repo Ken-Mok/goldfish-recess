@@ -1401,3 +1401,35 @@ b,strong { font-weight:400; }
   box-shadow:inset 0 2px #fff,0 3px #5da5d7;
 }
 [data-theme="airmail"] #count {background:#17345fbb;}
+
+/* Local lab tiles and glasswork for the Facts quiz. */
+.tile[data-theme="lab"] {
+  background:#d8f7ef;border-color:#208779;box-shadow:inset 0 2px #f1fff8,0 3px #47998e;
+}
+.tile[data-theme="lab"]:is(:hover,:focus-visible,.keyboard-focus) {background:#b6f0dc;}
+#match .quiz-console[data-theme="lab"] {background:#144d50;border-color:#193d43;}
+.quiz-console[data-theme="lab"] .match-tools {background:#236f6b;box-shadow:inset 0 3px #70d8bd;}
+[data-theme="lab"] :is(.caption>span,.score,.quiz-seats>div) {background:#16484a;}
+[data-theme="lab"] .score.mine {background:#2a6961;}
+.quiz-console[data-theme="lab"] #field.quiz-board {
+  background:
+    repeating-linear-gradient(90deg,#8fe4c411 0 1px,transparent 1px 23px),
+    repeating-linear-gradient(0deg,#8fe4c411 0 1px,transparent 1px 23px),
+    #195f60;
+  box-shadow:inset 0 0 0 2px #569c90;
+}
+[data-theme="lab"] .quiz-ribbon {
+  width:22px;height:13px;
+  background:#b2f0ad;box-shadow:inset 0 -3px #67d9ac;
+  clip-path:polygon(3px 0,19px 0,19px 2px,16px 2px,16px 5px,22px 10px,22px 13px,0 13px,0 10px,6px 5px,6px 2px,3px 2px);
+}
+[data-theme="lab"] .quiz-card {background:#e6fff3;color:#173f3e;border-color:#194344;box-shadow:0 2px #194344;}
+[data-theme="lab"] .quiz-card b {color:#27756a;}
+[data-theme="lab"] .quiz-card.correct {background:#ffdf73;border-color:#fff2b8;}
+[data-theme="lab"] .quiz-guide {background:#123d42;}
+.quiz-console[data-theme="lab"] .playbar {background:#24635f;border-color:#194344;}
+#match [data-theme="lab"] .quiz-pad .pad-key {
+  background:#d4f9e9;color:#173f3e;border-color:#194344;
+  box-shadow:inset 0 2px #f5fff8,0 3px #5db99e;
+}
+[data-theme="lab"] #count {background:#193d43bb;}

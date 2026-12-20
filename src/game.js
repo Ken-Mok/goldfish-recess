@@ -459,7 +459,8 @@ const Recess = (() => {
   const makeQuiz=typeof module==='undefined'?schoolQuiz:require('./quiz.js');
   const zh=typeof module==='undefined'?cantoneseQuiz:require('./quiz-zh.js');
   const en=typeof module==='undefined'?englishQuiz:require('./quiz-en.js');
-  const quizzes=[zh,en].map(edition=>makeQuiz({choices,FPS,flag},edition));
+  const facts=typeof module==='undefined'?factsQuiz:require('./quiz-facts.js');
+  const quizzes=[zh,en,facts].map(edition=>makeQuiz({choices,FPS,flag},edition));
   for(const quiz of quizzes) rules[quiz.game.id]=quiz;
   const practiceCatalog=[...catalog,...quizzes.map(quiz=>quiz.game)];
   for(const game of catalog) tricks.register(game);
