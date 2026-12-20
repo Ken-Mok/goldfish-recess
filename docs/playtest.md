@@ -104,6 +104,10 @@ Server guests saw 29.9 to 30.0 regular frames per second. The largest whole-room
 
 The game order, random events and exact input timing vary on replay. Compare the same game and the same direction before attributing any change to a connection mode.
 
+## WebRTC host frame copies
+
+The throttled Chromium profile measures intermediate and broadcast copies separately and compares an isolated snapshot. It includes a replay that tampers with the displayed board. [Measurements and reproduction](direct-frame-profile.md)
+
 ## Memory and maths traffic
 
 Keep 12 routine updates a second for these two games. The clock and direct host still run at 60 steps a second. Changes to the question, phase, visible symbol, accepted answers or sound cues go out on that step. A simultaneous event and routine update produce one frame. The relay keeps events even when it replaces an older routine frame. Movement and rhythm retain 30 routine updates a second.
