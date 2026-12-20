@@ -42,11 +42,18 @@
   const descriptions=['輕鬆','普通','高手'];
   let wasPlaying='play',net=null,localOrder=null,dirty=false,moveAt=Infinity,lastRecorded='';
   const padCount=()=>net?1:settings.humans;
-  const personalPad=()=>touch.matches && padCount()===1;
-  const instructions=game=>personalPad()?Phone.instructions(game):game;
+  // Solo traffic lights always use the same draggable stick, even on a hybrid device.
+  const overlayPad=game=>touch.matches || (game.id==='lights' && !net && settings.humans===1);
+  const personalPad=game=>overlayPad(game) && padCount()===1;
+  function instructions(game) {
+    if(!personalPad(game)) return game;
+    const guide=Phone.instructions(game);
+    if(!touch.matches && game.id==='lights') guide.rule+='金幣 1 分，大金幣 3 分。';
+    return guide;
+  }
   // A shared screen has no single viewer. A guest controls a local input
   // slot of zero, but only their assigned room seat is theirs on the board.
-  const mySeat=()=>net?.seat??(touch.matches && settings.humans===1?0:undefined);
+  const mySeat=()=>net?.seat??(personalPad(round.game)?0:undefined);
   const isInGame=()=>stage==='play'||stage==='countdown';
   function loadBook() {
     try {
@@ -247,13 +254,13 @@
     const cta=info?help.actions+button('ready-room',ready?'等緊朋友…':'準備好','primary',help.hint?'':'start',
       ready||help.hint?'disabled':''):button('launch','準備好','primary','start');
     const keys=[];
-    if(g.keys&Recess.LEFT) keys.push(touch.matches && g.steer?
+    if(g.keys&Recess.LEFT) keys.push(overlayPad(g) && g.steer?
       (g.keys&Recess.UP?'360° 搖桿移動':'搖桿'+g.moveLabel):g.moveLabel||'左右移動');
     if(['music','math','memory'].includes(id)) keys[0]='左、右揀選';
     if(g.keys&Recess.ACTION) keys.push('★ '+g.action);
     panel('brief',heading,'<div class="intro-heading">'+icon(g.icon)+'<h3>'+g.title+'</h3></div>'+
       '<div class="brief-rules"><p>'+g.rule+'</p><p>'+g.tip+'</p>'+prankGuide(g)+'</div>'+
-      (personalPad()?Phone.preference(g,leftHand):'<div class="instructions">'+keys.join('　·　')+'</div>')+keyGuide(padCount(),g.keys)+
+      (personalPad(g)?Phone.preference(g,leftHand):'<div class="instructions">'+keys.join('　·　')+'</div>')+keyGuide(padCount(),g.keys)+
       (info?'<p class="ready-line" role="status">'+(info.rematch?'房主斷咗線，今關重玩，保留之前嘅星星。<br>':'')+
         '<span>'+status+'</span></p>':
       touch.matches?'<p class="subtle">'+(settings.humans>1?'用返自己顏色嘅手掣。':g.glide?'向上推唔會升，想再飛高就再撳。':
@@ -265,8 +272,9 @@
   function pad(i,g) {
     const source=net?0:i;
     const map=Controls.labels[source];
-    const analog=touch.matches && g.steer;
-    const answers=personalPad() && Phone.answers(g);
+    const overlay=overlayPad(g);
+    const analog=overlay && g.steer;
+    const answers=personalPad(g) && Phone.answers(g);
     const free=g.steer&Recess.UP;
     const stick=analog?'<button type="button" class="stick'+(free?' free':' dive')+'" data-seat="'+source+
       '" aria-label="'+(i+1)+'P '+(free?'360 度搖桿':'搖桿左右移動、向下急降')+'"><span class="stick-guide" aria-hidden="true"></span>'+
@@ -279,7 +287,7 @@
       const secret=bit!==Recess.TRICK && !net && settings.humans>1 && ['memory','math'].includes(g.id);
       const cls=bit===Recess.ACTION?'action-key':bit===Recess.TRICK?'prank-key':'';
       const label=bit===Recess.ACTION?'<span class="action-name">'+(g.id==='shells'?'吹泡泡':g.action.split('／')[0])+'</span>':'';
-      const key=touch.matches?'':'<span class="key-name">'+map[j]+'</span>';
+      const key=overlay?'':'<span class="key-name">'+map[j]+'</span>';
       return '<button type="button" data-bit="'+bit+'" data-seat="'+source+'" class="pad-key '+(secret?'sealed ':'')+cls+'" aria-label="'+(i+1)+'P '+direction+'"><span class="symbol">'+glyph+'</span>'+label+key+'</button>';
     }).join('');
     const kind=analog?'steering':answers?'answers':g.keys&Recess.LEFT?'choice':'action';
@@ -291,24 +299,24 @@
   }
   function showField() {
     const g=round.game;
-    const guide=personalPad();
+    const overlay=overlayPad(g),guide=personalPad(g);
     elapsed=0;carry=0;clearControls();stage='countdown';
     shade.hidden=home.hidden=$('tools').hidden=true;
     match.inert=false;match.hidden=false;
-    const moveHint=g.keys&Recess.UP?(touch.matches?'360° 搖桿':'上下左右')+'　':g.keys&Recess.DOWN?g.moveLabel+'　':g.keys&Recess.LEFT?'左右 ＋ ':'';
+    const moveHint=g.keys&Recess.UP?(overlay?'360° 搖桿':'上下左右')+'　':g.keys&Recess.DOWN?g.moveLabel+'　':g.keys&Recess.LEFT?'左右 ＋ ':'';
     const hint=moveHint+'★ '+g.action+(g.prank?'　整 · '+g.prank.name:'');
     const clock=g.bombs || g.sets?'<div class="timer '+(g.bombs?'bombs':'sets')+'"><span>'+(g.bombs?'炸彈':'組別')+'</span><strong id="time">'+(round.index+1)+'/'+(g.bombs||g.sets)+'</strong></div>':
       '<div class="timer"><span>時間</span><strong id="time">'+Math.ceil(g.seconds)+'</strong></div>';
     const players=round.players.map((p,i)=>'<div class="score seat-'+i+(mySeat()===i?' mine':'')+'">'+avatar(i)+
       '<div><span id="tag-'+i+'">'+scoreTag(p)+'</span><strong id="score-'+i+'">0</strong></div></div>').join('');
-    match.innerHTML='<div class="console'+(touch.matches?' touch-console':'')+(guide?' personal':'')+'">'+
+    match.innerHTML='<div class="console'+(overlay?' touch-console':'')+(guide?' personal':'')+'">'+
       '<div class="match-tools"><div class="caption">'+icon(g.icon)+'<h2>'+g.title+'</h2><span>'+(isPractice?'練習':(turn+1)+' / '+(net?net.room.total:series.length))+'</span></div>'+
       '<div class="utilities"><button type="button" id="game-sound" class="utility" data-act="sound" aria-label="靜音"></button>'+
       '<button type="button" class="utility" id="pause" data-act="pause" aria-label="'+(net?'離開房間':'暫停')+'">'+icon(net?'back':'pause')+'</button></div></div>'+
       '<div class="screen"><div class="score-strip">'+players+clock+'</div>'+
       '<div class="field"><canvas id="field" width="384" height="216" role="img" aria-label="'+g.title+'遊戲畫面"></canvas><div id="count" role="status">3</div></div>'+
       (guide?Phone.markup(g):'')+'</div>'+
-      '<div class="playbar'+(touch.matches?' overlay':g.keys&Recess.DOWN?' beach-bar':'')+'">'+
+      '<div class="playbar'+(overlay?' overlay':g.keys&Recess.DOWN?' beach-bar':'')+'">'+
       (guide?'':'<div class="play-hint">'+hint+'</div>')+'<div id="pads" class="pads pads-'+padCount()+'">'+
       (net?pad(net.seat,g):round.players.filter(p=>!p.cpu).map(p=>pad(p.i,g)).join(''))+'</div></div></div>';
     // Cache only the keys that can be highlighted. Shared sealed answers
@@ -319,7 +327,7 @@
     decorate(match);soundIcon();
     phoneGuide=guide?Phone.attach(match,mySeat(),leftHand):null;
     phoneGuide?.(round);
-    renderer=new Arena.Screen($('field'),round,settings.order,net?.seat,touch.matches?mySeat():undefined);
+    renderer=new Arena.Screen($('field'),round,settings.order,net?.seat,overlay?mySeat():undefined);
     renderer.draw(round);
     $('announcer').textContent=g.title+'。'+instructions(g).rule;
     if(!net) Sound.effect('count');
@@ -332,9 +340,9 @@
     const reaction=tick<p.reactionUntil?p.reaction:'';
     const alert=p.incoming?'defend':tick<p.hitUntil?'hit':reaction;
     const status=({defend:'擋！',hit:game.prank.name,block:'擋到',dodge:'閃到'})[alert];
-    // The personal controller already spells out the warning. Keep the
-    // player's identity in place while the score card changes colour.
-    const label=status && !(phoneGuide && p.i===mySeat())?(p.i+1)+'P '+status:scoreTag(p);
+    // Touch users see the warning on the controller. Keep the score card
+    // warning for keyboard users watching the field.
+    const label=status && !(touch.matches && phoneGuide && p.i===mySeat())?(p.i+1)+'P '+status:scoreTag(p);
     const card=tag.closest('.score');
     if(tag.textContent!==label) tag.textContent=label;
     if((card.dataset.alert||'')!==alert) card.dataset.alert=alert;

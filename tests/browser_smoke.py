@@ -93,6 +93,47 @@ def stick_point(page, seat, x, y, finger=1):
     return {"x": box["x"]+box["width"]*(.5+.4*x), "y": box["y"]+box["height"]*(.5+.4*y), "id": finger}
 
 
+def solo_lights_stick(browser, file):
+    """A fine primary pointer must still get a draggable stick in the solo race."""
+    page, errors = make_page(browser, file, 1024, 768)
+    page.evaluate("""() => {
+        const draw=Arena.Screen.prototype.draw;
+        Arena.Screen.prototype.draw=function(s){window.board=s;draw.call(this,s)};
+        Math.random=()=>.222;
+    }""")
+    click(page,"solo")
+    click(page,"practice")
+    click(page,"choose",'[data-id="lights"]')
+    rule=page.locator(".brief-rules").inner_text()
+    assert "搖桿" in rule and "金幣 1 分" in rule and "大金幣 3 分" in rule
+    click(page,"launch")
+    page.evaluate("advance(3800)")
+    fits(page)
+    assert page.locator(".pad").count()==page.locator(".stick.free").count()==1
+    assert page.locator(".score.mine span").inner_text()=="1P 你"
+    assert sorted(page.locator(".pad [data-bit]").evaluate_all("els=>els.map(el=>+el.dataset.bit)"))==[4,32]
+    assert page.evaluate("board.phase==='green'")
+    centre=stick_point(page,0,0,0)
+    end=stick_point(page,0,.8,.6)
+    page.mouse.move(centre["x"],centre["y"])
+    page.mouse.down()
+    page.mouse.move(end["x"],end["y"])
+    page.keyboard.down("Space")
+    page.evaluate("advance(100)")
+    assert page.evaluate("""() => {
+        const p=board.players[0];
+        return p.dash>board.tick && Math.abs(p.dir-.8)<.03 && Math.abs(p.dy-.6)<.03;
+    }""")
+    page.mouse.up()
+    page.keyboard.up("Space")
+    page.evaluate("advance(60)")
+    assert page.evaluate("!board.players[0].dir && !board.players[0].dy")
+    assert not page.locator(".stick.tilted,.pad-key.held").count()
+    assert not errors, errors
+    page.context.close()
+    print(file, "Solo traffic lights use one joystick with mouse drag, sprint and release")
+
+
 def run_party(browser, file):
     page, errors = make_page(browser, file, 1280, 800)
     fits(page)
@@ -459,6 +500,7 @@ if __name__=="__main__":
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         try:
+            solo_lights_stick(browser,"index.html")
             run_party(browser,"index.html")
             run_party(browser,"dist/goldfish-recess.html")
             run_practice(browser,"dist/goldfish-recess.html")
