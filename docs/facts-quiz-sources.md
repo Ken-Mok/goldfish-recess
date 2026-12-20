@@ -1,8 +1,8 @@
 # 爆笑常識版 editorial references
 
-The Facts practice bank uses original Cantonese questions and gags. This table records the keyed answer and the evidence for it. Measurements are approximate where stated. The three textbooks are published by OpenStax at Rice University. Links point to pinned section files in the publisher’s own repositories. These references stay outside the offline game.
+The Facts practice bank uses original Cantonese questions and gags. This table records the keyed answer and the evidence for it. Measurements are approximate where stated. The sources are three OpenStax textbooks from Rice University and a NASA Science reference on infrared waves. OpenStax links point to pinned section files in the publisher’s own repositories. These references stay outside the offline game.
 
-| Question | Correct option | OpenStax section | Supporting fact |
+| Question | Correct option | Editorial source | Supporting fact |
 | --- | --- | --- | --- |
 | facts-001 | 動物 | [Biology 2e · Phylum Porifera][m66394] | Porifera belong to the animal kingdom despite their sedentary adult form. |
 | facts-002 | 流過身體嘅水 | [Biology 2e · Phylum Porifera][m66394] | Water flows through the sponge, carrying particles that collar cells capture. |
@@ -61,7 +61,7 @@ The Facts practice bank uses original Cantonese questions and gags. This table r
 | facts-055 | 中子 | [Chemistry 2e · Atomic Structure and Symbolism][m68692] | A neutron has zero electric charge, unlike protons and electrons. |
 | facts-056 | 化學變化 | [Chemistry 2e · Physical and Chemical Properties][m68670] | Rust formation produces a substance distinct from the original iron, a chemical change. |
 | facts-057 | 形成新物質 | [Chemistry 2e · Physical and Chemical Properties][m68670] | Browning in a banana is a chemical change that forms darker substances. |
-| facts-058 | 蜜糖 | [Chemistry 2e · Properties of Liquids][m68764] | Viscosity measures resistance to flow; honey is much more viscous than water at ordinary matched temperatures. |
+| facts-058 | 蜜糖 | [Chemistry 2e · Properties of Liquids][m68764] | At ordinary room temperature, honey is much more viscous than water, with greater resistance to flow. |
 | facts-059 | 表面張力 | [Chemistry 2e · Properties of Liquids][m68764] | Surface tension allows a water strider to stand on the water surface. |
 | facts-060 | 毛細作用 | [Chemistry 2e · Properties of Liquids][m68764] | Capillary action can raise water inside a narrow tube when it wets the tube wall. |
 | facts-061 | 氣體 | [Chemistry 2e · Phase Transitions][m68768] | Solid carbon dioxide sublimates at ordinary pressure, bypassing the liquid phase. |
@@ -69,7 +69,7 @@ The Facts practice bank uses original Cantonese questions and gags. This table r
 | facts-063 | 較低溫就滾 | [Chemistry 2e · Phase Transitions][m68768] | Boiling occurs when vapour pressure reaches ambient pressure, so reduced ambient pressure lowers the boiling temperature. |
 | facts-064 | 蒸發 | [Chemistry 2e · Phase Transitions][m68768] | Evaporation consumes energy; evaporation of sweat cools the body. |
 | facts-065 | 水 | [Chemistry 2e · The Dissolution Process][m68778] | Water is the solvent and dissolved sucrose the solute in an aqueous sugar solution. |
-| facts-066 | 細水滴 | [Chemistry 2e · Colloids][m68784] | Fog is a colloidal aerosol of small liquid water droplets suspended in air. |
+| facts-066 | 細水滴 | [Chemistry 2e · Colloids][m68784] | Ordinary liquid fog consists of small water droplets suspended in air. |
 | facts-067 | 氣體 | [Chemistry 2e · Colloids][m68784] | Whipped cream is a foam with dispersed gas bubbles in a continuous liquid phase. |
 | facts-068 | 水入面 | [Chemistry 2e · Colloids][m68784] | Milk is an emulsion of butterfat droplets in a water-based liquid. |
 | facts-069 | 0 度 | [College Physics 2e · Temperature][m42214] | The ordinary-pressure melting point of pure ice is about zero degrees Celsius. |
@@ -77,19 +77,19 @@ The Facts practice bank uses original Cantonese questions and gags. This table r
 | facts-071 | 4 度 | [College Physics 2e · Thermal Expansion of Solids and Liquids][m42215] | Liquid water at ordinary pressure has a density maximum near 4 degrees Celsius. |
 | facts-072 | 帶走手嘅熱快啲 | [College Physics 2e · Temperature][m42214] | At the same cool temperature, metal draws heat from skin faster than wood does. |
 | facts-073 | 銅片 | [College Physics 2e · Conduction][m42228] | Copper has substantially higher thermal conductivity than the listed woods and glasses. |
-| facts-074 | 對流 | [College Physics 2e · Convection][m42229] | Buoyancy can make warmer water rise and cooler water sink, transporting heat by convection. |
+| facts-074 | 對流 | [College Physics 2e · Convection][m42229] | In the textbook’s heated-pot example, warmer water rises and cooler water sinks. Heat travels with the moving liquid, as in the warm soup example. |
 | facts-075 | 輻射 | [College Physics 2e · Radiation][m42230] | Radiation transfers solar energy across the vacuum where conduction and convection cannot operate. |
 | facts-076 | 10 毫米 | [College Physics 2e · Physical Quantities and Units][m42091] | Centi and milli denote one hundredth and one thousandth of a metre respectively. |
 | facts-077 | 同太空船一齊自由落體 | [College Physics 2e · Newton’s Universal Law of Gravitation][m42143] | Orbital weightlessness is shared free fall, even though Earth’s gravity still acts. |
 | facts-078 | 橢圓 | [College Physics 2e · Satellites and Kepler’s Laws: An Argument for Simplicity][m42144] | In Kepler’s first law the orbit is an ellipse with the Sun at one focus. |
-| facts-079 | 潮汐 | [College Physics 2e · Newton’s Universal Law of Gravitation][m42143] | Differences in the Moon’s gravitational pull across Earth contribute to ocean tides. |
+| facts-079 | 潮汐 | [College Physics 2e · Newton’s Universal Law of Gravitation][m42143] | Differences in the Moon’s gravitational pull across Earth contribute to the regular rise and fall of sea level called tides. |
 | facts-080 | 靜摩擦力 | [College Physics 2e · Friction][m42139] | Static friction opposes impending relative motion between surfaces in contact. |
 | facts-081 | 用同樣大嘅力反推 | [College Physics 2e · Newton’s Third Law of Motion: Symmetry in Forces][m42074] | Newton’s third law pairs the hand’s force on the wall with an equal opposite force on the hand. |
-| facts-082 | 尖頭 | [College Physics 2e · Pressure][m42189] | Pressure is force per unit area, so a smaller contact area gives greater average pressure at the same force. |
+| facts-082 | 尖頭 | [College Physics 2e · Pressure][m42189] | Average contact pressure is normal force divided by contact area. At the same perpendicular force, the smaller area gives greater average pressure. |
 | facts-083 | 困喺入面嘅液體 | [College Physics 2e · Pascal’s Principle][m42193] | Pascal’s principle transmits a pressure change throughout the confined fluid in a hydraulic system. |
 | facts-084 | 氣壓計 | [College Physics 2e · Gauge Pressure, Absolute Pressure, and Pressure Measurement][m42195] | A barometer measures atmospheric pressure. |
 | facts-085 | 震動 | [College Physics 2e · Sound][m42255] | A vibrating string produces pressure waves in the surrounding air. |
-| facts-086 | 頻率 | [College Physics 2e · Speed of Sound, Frequency, and Wavelength][m42256] | Pitch is the perception linked to a tone’s frequency, distinct from loudness. |
+| facts-086 | 頻率 | [College Physics 2e · Speed of Sound, Frequency, and Wavelength][m42256] | For a pure tone, higher pitch corresponds to higher frequency. In the same air, higher frequency gives a shorter wavelength. Loudness is separate. |
 | facts-087 | 343 米 | [College Physics 2e · Speed of Sound, Frequency, and Wavelength][m42256] | Sound travels at approximately 343 metres per second in air at 20 degrees Celsius. |
 | facts-088 | 清水 | [College Physics 2e · Speed of Sound, Frequency, and Wavelength][m42256] | The table compares about 1480 m/s in fresh water at 20 degrees Celsius with about 343 m/s in air at that temperature. |
 | facts-089 | 分貝 | [College Physics 2e · Sound Intensity and Sound Level][m42257] | Sound intensity level is expressed in decibels, abbreviated dB. |
@@ -97,7 +97,7 @@ The Facts practice bank uses original Cantonese questions and gags. This table r
 | facts-091 | 都有南北極 | [College Physics 2e · Ferromagnets and Electromagnets][m42368] | Splitting an ordinary magnet does not isolate its poles; both fragments are dipoles. |
 | facts-092 | 鐵 | [College Physics 2e · Ferromagnets and Electromagnets][m42368] | Iron is ferromagnetic and strongly attracted by ordinary magnets, unlike wood or ordinary glass. |
 | facts-093 | 紅外線 | [College Physics 2e · The Electromagnetic Spectrum][m42444] | Thermal imaging detects infrared radiation emitted by objects. |
-| facts-094 | 紅外線 | [College Physics 2e · The Electromagnetic Spectrum][m42444] | Infrared radiation is commonly used for remote-control signals. |
+| facts-094 | 紅外線 | [NASA Science · Infrared Waves][nasa-ir] | NASA describes using a TV remote that sends invisible infrared waves to change the channel. |
 | facts-095 | 紫外線 | [College Physics 2e · The Electromagnetic Spectrum][m42444] | Ultraviolet radiation in sunlight can cause sunburn. |
 | facts-096 | 30 度 | [College Physics 2e · The Law of Reflection][m42456] | Reflection preserves the angle to the surface normal, so an incoming angle of 30 degrees reflects at 30 degrees. |
 | facts-097 | 折射 | [College Physics 2e · The Law of Refraction][m42459] | Light rays bend at the water–air boundary, shifting the apparent position of a fish. |
@@ -157,3 +157,4 @@ The Facts practice bank uses original Cantonese questions and gags. This table r
 [m42482]: https://github.com/openstax/osbooks-college-physics-bundle/blob/66fcef29596e3a32818162b837dd0c85b754cbad/modules/m42482/index.cnxml "College Physics 2e · Physics of the Eye"
 [m42484]: https://github.com/openstax/osbooks-college-physics-bundle/blob/66fcef29596e3a32818162b837dd0c85b754cbad/modules/m42484/index.cnxml "College Physics 2e · Vision Correction"
 [m42487]: https://github.com/openstax/osbooks-college-physics-bundle/blob/66fcef29596e3a32818162b837dd0c85b754cbad/modules/m42487/index.cnxml "College Physics 2e · Color and Color Vision"
+[nasa-ir]: https://science.nasa.gov/ems/07_infraredwaves/ "NASA Science · Infrared Waves"

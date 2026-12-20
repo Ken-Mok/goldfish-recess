@@ -49,6 +49,11 @@ test('every facts prompt has a distinct answer set, fact and gag, and matching e
   assert.equal(byId.size,rows.length);
   assert.equal(byId.size,bank.length);
   assert.deepEqual(new Set(rows.map(row=>row[4])),new Set(citations.keys()));
+  // The OpenStax spectrum section supports the surrounding questions.
+  // NASA's infrared section supplies the TV remote example.
+  for(const id of ['facts-093','facts-095']) assert.equal(byId.get(id)?.source,'m42444',id);
+  assert.equal(citations.get(byId.get('facts-094')?.source)?.url,
+    'https://science.nasa.gov/ems/07_infraredwaves/','facts-094');
   for(const [index,[id,prompt,options,key,reveal]] of bank.entries()){
     assert.equal(id,'facts-'+String(index+1).padStart(3,'0'));
     assert.equal(options.length,3,id);
