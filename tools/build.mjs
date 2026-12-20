@@ -2,6 +2,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { minify } from 'terser';
 import { reportSizes } from './sizes.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -32,17 +33,27 @@ for (const [,src] of source.matchAll(/<script src="([^"]+)"><\/script>/g)) {
   scripts.push([src,await read(src)]);
 }
 if(!scripts.length) throw cannotBuild('Missing game scripts in index.html');
-const bundle = [qr,...scripts.map(([,code])=>code)].join('\n');
+const raw = [qr,...scripts.map(([,code])=>code)].join('\n');
 
-// Check the exact raw text going into both script elements. HTML looks
-// for the closing tag even inside JavaScript strings or inert text.
+// Reject unsafe sources before minification so errors identify the input.
+// HTML looks for a closing tag even in strings or inert text.
 const closingScript = /<\/script/i;
-if(closingScript.test(bundle)) {
+if(closingScript.test(raw)) {
   const input = [[qrNoticePath,qrNotice],['qrcode-generator',qrCode],...scripts]
     .find(([,code])=>closingScript.test(code))?.[0] ?? 'assembled game bundle';
   throw cannotBuild('Unexpected closing script tag in '+input);
 }
 if(closingScript.test(license)) throw cannotBuild('Unexpected closing script tag in '+licensePath);
+
+// Compact one classic script in page order. Preserve shared globals, property
+// names and the QR notice. Check the exact text that will go into both pages.
+const {code:bundle} = await minify(raw,{
+  compress:false,
+  mangle:false,
+  sourceMap:false,
+  format:{ascii_only:false,comments:'some',inline_script:true}
+});
+if(closingScript.test(bundle)) throw cannotBuild('Unexpected closing script tag in minified game bundle');
 
 let html = source.replace(/  <script src="[^"]+"><\/script>\n/g,'')
   .replace('</body>',() => '<script>\n'+bundle+'\n</script>\n'+

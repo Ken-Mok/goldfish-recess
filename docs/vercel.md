@@ -49,6 +49,8 @@ For checkpoint or relay changes, follow the [regional cache release checklist](r
 
 Run the checks in the [README](../README.md) and inspect the source files selected for upload. A deployment uses the package manifest and lockfile, `vercel.json`, `index.html`, `tools/build.mjs`, `tools/sizes.mjs` and the `api`, `server`, `assets` and `src` directories. The local issue tracker, tests, personal credentials and generated files stay outside the upload.
 
+Source builds need development dependencies for the pinned JavaScript minifier. If a build environment omits them, install from the lockfile with `npm ci --include=dev`. The hosted assets and the server runtime require only the existing runtime dependencies. [Bundle measurements](bundle-minification.md)
+
 With Vercel MCP, select the existing `goldfish-recess` project, create a production deployment from the source files and check its deployment status and aliases. The checkout can also be deployed with an authenticated Vercel CLI.
 
 ```sh

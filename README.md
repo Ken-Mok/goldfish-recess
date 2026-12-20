@@ -168,7 +168,7 @@ Run `node --test tests/build.test.mjs` for the packaging checks alone. They buil
 
 Open [the local game](http://127.0.0.1:46734/) while the server runs. The server defaults to the loopback interface. The build also produces `dist/goldfish-recess.html` for offline play and `dist/web/` for Vercel. The optional `--inline` flag produces a version for an embedded frame.
 
-The **1,000,000-byte limit** applies only to the standalone HTML. At `3be320d` it used 938,602 raw bytes, leaving 61,398 bytes for growth. If it exceeds the limit, the build [reports the excess](tools/sizes.mjs) and fails. The log and GitHub Actions summary also show raw bytes and estimates for gzip level 9 and Brotli quality 6 per hosted file.
+The **1,000,000-byte limit** applies only to the standalone HTML. With build-time JavaScript minification, the measured build uses 862,284 raw bytes, leaving 137,716 bytes for growth. If it exceeds the limit, the build [reports the excess](tools/sizes.mjs) and fails. The log and GitHub Actions summary show raw bytes and estimates for gzip level 9 and Brotli quality 6 per hosted file. [Bundle measurements](docs/bundle-minification.md)
 
 ### Chromium browser checks
 
@@ -221,7 +221,7 @@ Use the same Python environment. On Linux, use `.venv/bin/python -m playwright i
 
 The phone checks use Chromium touch contacts, a fixed clock and multiple portrait and landscape sizes. They cover all 15 controllers, both hand preferences, a crowded beach, race labels, timed releases, defending, taps at button edges, firing while turning, cancellation, rotation and drawing at simulated 30, 60 and 120 Hz. The online touch test runs both modes with opposite hand preferences on the host and guest. It holds the guest's Ready button across another player's confirmation, counts inputs as the pointer events happen and checks for visible movement between network boards. The four-player smoke test verifies the lane painted for each guest. The moves test checks the guest's joystick angle and release on every screen.
 
-The player comparison runs five strategies against the same seeded rounds. The playthrough uses keyboard events to score in every practice game from visible cues and checks touch controls on the beach in the offline build. Set `PLAY_SHOTS` to a directory to save screenshots.
+The player comparison runs five strategies against the same seeded rounds. The playthrough uses keyboard events to score in every practice game from visible cues and checks touch controls on the beach in the offline build. Add `--bundle` to play all 15 games from that build. Set `PLAY_SHOTS` to a directory to save screenshots.
 
 The direct play test opens real peer connections. It checks the default choice, manual server selection, failed offers, a browser without WebRTC, switching an existing room, data channel recovery and host migration. It counts message types and sizes without recording message bodies. Run `tests/direct_play.py --mixed` with Chromium and WebKit installed to test both engines as host. The [visibility check](tests/host_visibility.py) uses mobile viewports and simulated tab events to verify pause, lost updates, reconnect and resume. The [screen check](tests/screen_awake.py) tests real browser wake requests and simulates denial, revocation, missing support and a late grant. Both accept `--mixed`.
 

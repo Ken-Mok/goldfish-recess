@@ -4,6 +4,7 @@ import {access,appendFile,cp,mkdir,mkdtemp,readFile,readdir,rm,writeFile} from '
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import test from 'node:test';
+import {runInNewContext} from 'node:vm';
 import {fileURLToPath} from 'node:url';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
@@ -28,8 +29,8 @@ async function checkout(t) {
   return folder;
 }
 
-function build(folder,...args) {
-  const result=spawnSync(process.execPath,['tools/build.mjs',...args],{
+function build(folder,args=[],nodeArgs=[]) {
+  const result=spawnSync(process.execPath,[...nodeArgs,'tools/build.mjs',...args],{
     cwd:folder,encoding:'utf8',env:{...process.env,GITHUB_STEP_SUMMARY:''}
   });
   if(result.error) throw result.error;
@@ -98,18 +99,16 @@ test('a fresh build resolves all assets in its standalone and hosted outputs',as
   assert.equal(await text(folder,hosted+'/OFL.txt'),license,hosted+' must include the full font licence');
   assert.match(notice,/MIT License/);
   const qr=await readFile(require.resolve('qrcode-generator'),'utf8');
-  const prelude='/*!\n'+notice+'*/\n'+qr;
-  assert.ok(bundle.startsWith(prelude),hosted+'/game.js must load the licensed QR library first');
-  let cursor=prelude.length;
-  for(const {attributes} of scriptParts(source)) {
+  assert.ok(bundle.startsWith('/*!\n'+notice+'*/'),hosted+'/game.js must include the full QR licence first');
+  const scripts=await Promise.all(scriptParts(source).map(({attributes})=>{
     const reference=/^ src="([^"]+)"$/.exec(attributes);
     assert.ok(reference,'index.html must give each game script a local src');
-    const [,file]=reference;
-    const script=await text(folder,file);
-    assert.ok(bundle.startsWith('\n'+script,cursor),hosted+'/game.js must include '+file+' in source order');
-    cursor+=script.length+1;
-  }
-  assert.equal(cursor,bundle.length,hosted+'/game.js must contain only the declared scripts and QR library');
+    return text(folder,reference[1]);
+  }));
+  const original=['/*!\n'+notice+'*/\n'+qr,...scripts].join('\n');
+  assert.ok(Buffer.byteLength(bundle)<Buffer.byteLength(original),hosted+'/game.js must be smaller than concatenated scripts');
+  assert.match(bundle,/紅綠燈衝刺/,hosted+'/game.js must retain literal Cantonese');
+  assert.doesNotMatch(bundle,/<\/script|sourceMappingURL=/i,hosted+'/game.js must be safe to inline');
   await checkStandalone(folder,standalone,bundle,font,license);
   assert.ok(result.stdout.includes(standalone+'\x60 uses '+(await bytes(folder,standalone)).length+' raw bytes'),
     'the report must count the actual standalone bytes');
@@ -122,7 +121,7 @@ test('rebuilding with --inline preserves unrelated files in existing output',asy
   const extras=['dist/local-notes.txt',hosted+'/local-notes.txt'];
   for(const file of extras) await writeFile(join(folder,file),'existing file');
   const before=await bytes(folder,standalone);
-  const result=build(folder,'--inline');
+  const result=build(folder,['--inline']);
   assert.equal(result.status,0,result.stderr);
   assert.ok((await bytes(folder,standalone)).equals(before),'--inline must leave the standalone bytes identical');
   const page=await checkStandalone(folder,inline,await text(folder,hosted+'/game.js'),
@@ -147,7 +146,7 @@ test('an unsafe mixed-case closing script tag names its source and preserves exi
   await writeFile(join(folder,standalone),'existing standalone');
   const source='src/title.js';
   await appendFile(join(folder,source),'\nconst markerFixture = "</sCrIpT >";\n');
-  const result=build(folder,'--inline');
+  const result=build(folder,['--inline']);
   assert.notEqual(result.status,0);
   assert.ok(result.stderr.includes(`Cannot build ${standalone}: Unexpected closing script tag in ${source}`),result.stderr);
   assert.equal(await text(folder,standalone),'existing standalone');
@@ -161,4 +160,43 @@ test('the inert font licence must also reject an HTML closing script tag',async 
   assert.notEqual(result.status,0,'a closing tag in the licence must not end its text element');
   assert.ok(result.stderr.includes(`Cannot build ${standalone}: Unexpected closing script tag in ${fontLicense}`),result.stderr);
   await hasNoFile(join(folder,'dist'));
+});
+
+test('compact output keeps classic script order, shared globals and public property names',async t=>{
+  const folder=await checkout(t);
+  const source=await text(folder,'index.html');
+  const files=[...source.matchAll(/<script src="([^"]+)"><\/script>/g)].map(([,file])=>file);
+  const first='const BuildOrder = [typeof qrcode];\n';
+  for(const [index,file] of files.entries()) {
+    await writeFile(join(folder,file),(index===0?first:'')+
+      'BuildOrder.push('+index+');\n'+
+      'globalThis.orderReport = { publicOrder: BuildOrder };\n');
+  }
+  const result=build(folder);
+  assert.equal(result.status,0,result.stderr);
+  const sandbox={};
+  runInNewContext(await text(folder,hosted+'/game.js'),sandbox);
+  assert.deepEqual(Array.from(sandbox.orderReport.publicOrder),['function',...files.keys()]);
+});
+
+test('an unsafe tag in minifier output is rejected before replacing the standalone page',async t=>{
+  const folder=await checkout(t);
+  await mkdir(join(folder,'dist'));
+  await writeFile(join(folder,standalone),'existing standalone');
+  // Intercept only this child build so the final guard sees a bad result
+  // even though Terser normally escapes closing tags.
+  const data=source=>'data:text/javascript,'+encodeURIComponent(source);
+  const minifier=data('export async function minify(){return {code:'+
+    JSON.stringify('const marker = "</sCrIpT >";')+'}}');
+  const loader=data(`export function resolve(name, context, next) {
+    if(name==='terser') return {url:${JSON.stringify(minifier)},shortCircuit:true};
+    return next(name,context);
+  }`);
+  const preload=data(`import {register} from 'node:module'; register(${JSON.stringify(loader)});`);
+  const result=build(folder,['--inline'],['--import',preload]);
+  assert.notEqual(result.status,0);
+  assert.ok(result.stderr.includes(`Cannot build ${standalone}: Unexpected closing script tag in minified game bundle`),
+    result.stderr);
+  assert.equal(await text(folder,standalone),'existing standalone');
+  assert.deepEqual(await readdir(join(folder,'dist')),['goldfish-recess.html']);
 });
