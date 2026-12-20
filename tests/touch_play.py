@@ -156,8 +156,13 @@ def move_and_fire(browser, size):
     turn = motion(page)
     assert turn["dx"] < 0 and turn["dy"] < 0
     assert active(page) == [1, 8, 4]
+    page.evaluate("""() => {
+        window.cancelledTouches=0;
+        document.addEventListener("pointercancel", () => cancelledTouches++, true);
+    }""")
     gesture(session, "Cancel")
-    assert active(page) == []
+    page.wait_for_function("() => cancelledTouches===2", polling=5, timeout=2000)
+    assert active(page) == [], active(page)
     assert motion(page)["dx"] == 0
     assert active(page) == []
     assert not errors, errors
@@ -367,24 +372,45 @@ def direction_prompts(browser):
 
 def phone_instructions(browser):
     page, errors = make_page(browser, "index.html", 568, 320, touch=True)
+    sizes = ((320, 480), (568, 260))
+    for width, height in sizes:
+        page.set_viewport_size({"width": width, "height": height})
+        click(page, "help")
+        fits(page)
+        assert page.locator("#dialog").evaluate("el => el.scrollHeight <= el.clientHeight+1"), (width, height)
+        click(page, "home")
+    page.set_viewport_size({"width": 568, "height": 320})
     click(page, "solo")
     click(page, "practice")
-    for game, label in dict(shells="吹泡泡", buns="掟批", lights="衝刺", balloons="發射",
-                            treasure="開箱", hurdles="跳起", flight="飛高", fishing="拋竿",
-                            dragon="擋浪", parcel="開盾", hoops="儲力", orders="魚蛋").items():
+    labels = dict(shells="吹泡泡", buns="掟批", lights="衝刺", balloons="發射",
+                  treasure="開箱", hurdles="跳起", flight="飛高", fishing="拋竿",
+                  dragon="擋浪", parcel="開盾", hoops="儲力", orders="魚蛋",
+                  memory="到你喇", math="箭嘴", music="星星")
+    assert set(labels) == set(page.locator('[data-act="choose"]').evaluate_all("els=>els.map(e=>e.dataset.id)"))
+    for game, label in labels.items():
         click(page, "choose", f'[data-id="{game}"]')
         rules=page.locator(".brief-rules").inner_text()
         assert label in rules and all(key not in rules for key in ("★","星掣","動作掣")), (game,rules)
-        page.set_viewport_size({"width":568,"height":260})
-        fits(page)
-        assert page.locator('[data-act="launch"]:visible').bounding_box()["height"]>=42
+        for width, height in sizes:
+            page.set_viewport_size({"width": width, "height": height})
+            fits(page)
+            assert page.locator('[data-act="launch"]:visible').bounding_box()["height"]>=42
+            assert page.locator(".brief-rules").evaluate("""rules => {
+                const box = rules.getBoundingClientRect(), panel = rules.closest('#dialog').getBoundingClientRect();
+                return box.top >= panel.top && box.bottom <= panel.bottom &&
+                    rules.scrollWidth <= rules.clientWidth+1 && rules.scrollHeight <= rules.clientHeight+1;
+            }"""), (game, width, height, rules)
         page.set_viewport_size({"width":568,"height":320})
         click(page,"launch")
         page.evaluate("advance(2350)")
         click(page,"pause")
         assert page.locator(".panel-paused .copy").inner_text()==rules, game
         click(page,"resume")
-        page.evaluate("advance(65000)")
+        # Let WebKit release canvas buffers between bursts of virtual time.
+        for _ in range(44):
+            if page.evaluate("() => { advance(1500); return !!document.querySelector('.panel-result'); }"):
+                break
+        assert page.locator(".panel-result").is_visible(), (game, errors)
         click(page,"pick")
     assert not errors, errors
     page.context.close()

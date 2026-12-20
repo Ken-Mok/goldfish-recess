@@ -40,6 +40,9 @@ function signal(room,from,m) {
     if(typeof candidate!=='string' || candidate.length>768 ||
        !candidate.startsWith('candidate:') || /[\r\n]/.test(candidate)) return;
     out.candidate=candidate;
+  } else if(kind==='failed') {
+    // Let only the host resolve a failure against its current negotiation.
+    if(from===room.host) return;
   } else {
     if(kind!==(from===room.host?'offer':'answer') || typeof sdp!=='string' ||
        sdp.length>8192 || !sdp.startsWith('v=0') || !/^m=application /m.test(sdp) ||
@@ -259,7 +262,7 @@ class Room {
     if(!m) return;
     if(m.type==='play') this.announce();
     else if(m.type==='finish') this.finish(m.scores,now);
-    else this.broadcast(m,m.type==='frame');
+    else this.broadcast(m,m.optional);
   }
   finish(scores,now) {
     this.scores=scores;

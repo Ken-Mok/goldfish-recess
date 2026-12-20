@@ -70,8 +70,9 @@ const RoundSync = (() => {
     return {...view,players};
   }
 
-  // Reuse the common payload for all seats without a personal cue.
-  function encoder(packet,round) {
+  // Delivery priority stays local. Reuse the common payload for all
+  // seats without a personal cue.
+  function encoder({optional,...packet},round) {
     let shared;
     return seat=>{
       const view=packet.round && forSeat(round,packet.round,seat);
@@ -126,6 +127,7 @@ const RoundSync = (() => {
     }
     slot.lastInput=now;
   }
+  const mathAnswers=state=>state.players.reduce((n,p)=>p.answer?n+1:n,0);
   function advance(s,now) {
     if(s.stage==='countdown') {
       s.countdown--;
@@ -155,13 +157,22 @@ const RoundSync = (() => {
       slot.pressed=0;
       return command;
     });
+    // Memory signals every accepted entry. Maths records an answer silently,
+    // so compare the count before and after the step, including CPU answers.
+    const {id,phase,index,display}=state;
+    const chalkboard=id==='memory' || id==='math';
+    const answers=id==='math' && mathAnswers(state);
     Game.step(state,commands);
     s.pendingSounds.push(...state.signals);
     if(state.done) return {type:'finish',run:s.run,scores:state.players.map(p=>p.score),assisted:s.assisted};
-    if(state.tick%2===0) {
+    // Routine chalkboard updates run at 12 Hz. Send one reliable frame on the
+    // exact step of any change, even if a routine board was also due.
+    const event=chalkboard && (s.pendingSounds.length>0 || phase!==state.phase || index!==state.index ||
+      display!==state.display || (id==='math' && answers!==mathAnswers(state)));
+    if(event || state.tick%(chalkboard?5:2)===0) {
       const sounds=s.pendingSounds;
       s.pendingSounds=[];
-      if(s.slots.some(slot=>slot?.client)) return {type:'frame',run:s.run,round:frame(state,sounds)};
+      if(s.slots.some(slot=>slot?.client)) return {type:'frame',run:s.run,round:frame(state,sounds),optional:!event};
     }
   }
 

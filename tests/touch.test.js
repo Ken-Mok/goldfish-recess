@@ -1,8 +1,50 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {Hub,Slide,Stick}=require('../src/input.js');
-const {create,step,LEFT,RIGHT,UP,DOWN,ACTION}=require('../src/game.js');
+const Recess=require('../src/game.js');
+const {create,step,LEFT,RIGHT,UP,DOWN,ACTION}=Recess;
+const Phone=require('node:vm').runInNewContext(
+  require('node:fs').readFileSync(require.resolve('../src/phone.js'),'utf8')+'\nPhone',{Recess});
 const axes=LEFT|RIGHT|UP|DOWN;
+
+test('phone instructions keep the catalogue scores and times while naming touch controls',()=>{
+  const facts=g=>(g.rule+g.tip).match(/\d+(?:\.\d+)?\s*(?:分|秒|組|題|粒|%)/g)?.sort();
+  for(const game of Recess.catalog) {
+    const phone=Phone.instructions(game),copy=phone.rule+phone.tip;
+    assert.ok(facts(game),game.id);
+    assert.deepEqual(facts(phone),facts(game),game.id);
+    assert.doesNotMatch(copy,/★|動作掣|空白鍵/,game.id);
+  }
+});
+
+test('the English reference lists each game with its simulation length',()=>{
+  const readme=require('node:fs').readFileSync(require.resolve('../README.md'),'utf8');
+  const table=readme.split('## Mini-games\n')[1].split('\n## ')[0];
+  const rows=new Map(table.split('\n').filter(line=>line.startsWith('| ')).slice(2).map(line=>{
+    const [,title,length]=line.split('|');
+    return [title.trim(),length.trim()];
+  }));
+  assert.equal(rows.size,Recess.catalog.length);
+  for(const game of Recess.catalog) {
+    const length=game.sets?game.sets+' sets':game.bombs?game.bombs+' bombs':game.seconds+' s';
+    assert.equal(rows.get(game.title),length,game.id);
+  }
+});
+
+test('lights, memory and flight describe the round counter, action and scoring for both devices',()=>{
+  const examples=[
+    ['lights',28,'衝刺',/金幣 1 分，大金幣 3 分.*紅燈.*扣 3 分/],
+    ['memory',5,'星星',/5 組.*(?:夠鐘|時間到).*1 分.*全啱.*2 分/],
+    ['flight',29,'飛高',/急降.*慢慢滑落.*向上.*唔會升.*撳實.*一次.*白環.*2 分.*第一.*金環.*5 分.*閃電.*3 秒/]
+  ];
+  for(const [id,count,action,description] of examples) {
+    const game=create(id).game,phone=Phone.instructions(game);
+    assert.equal(game.sets??game.seconds,count,id);
+    assert.equal(game.action,action,id);
+    assert.ok(phone.rule.includes(action),id);
+    for(const g of [game,phone]) assert.match(g.rule+g.tip,description,id);
+  }
+});
 
 test('a gamepad held over a network pause needs a fresh press to act again',()=>{
   const vm=require('node:vm'),fs=require('node:fs');
@@ -105,6 +147,36 @@ test('a shallow analog angle and pressure are preserved without a diagonal speed
     const stage=create(id,{humans:4,seed:72});
     step(stage,[{held:RIGHT,pressed:0,stick:[25,0]},{held:RIGHT,pressed:0}]);
     near(stage.players[0].x-48,(stage.players[1].x-144)/4);
+  }
+});
+
+test('a seeded beach and field trace preserves pressure, heading and prediction at a corner',()=>{
+  const {motionView}=require('../src/game.js');
+  for(const [id,x,y,left,top] of [
+    ['shells',55.00121933088197,138.0321140024513,16,76],
+    ['buns',55.96690475583119,135.93309524416884,17,78]
+  ]) {
+    const s=create(id,{humans:4,seed:117}),p=s.players[0];
+    const move=(n,held,stick)=>{for(let i=0;i<n;i++) step(s,[{held,stick,pressed:0}]);};
+    move(5,RIGHT|UP,[30,-40]);
+    assert.deepEqual([p.dir,p.dy],[.3,-.4]);
+    // A full diagonal rounds just outside the circle in integer percentages.
+    move(3,RIGHT|UP,[71,-71]);
+    const diagonal=id==='shells'?71/Math.hypot(71,71):.71/Math.hypot(.71,.71);
+    assert.deepEqual([p.x,p.y,p.dir,p.dy],[x,y,diagonal,-diagonal]);
+    assert.equal(motionView(s,0,LEFT|DOWN),null);
+    move(4,LEFT|DOWN);
+    const key=id==='shells'?1:1/Math.SQRT2;
+    assert.deepEqual([p.dir,p.dy,p.lastDir],[-key,key,-key]);
+    const preview=motionView(s,0,LEFT|DOWN).players[0];
+    move(1,LEFT|DOWN);
+    assert.deepEqual([p.x,p.y],[preview.x,preview.y]);
+    assert.equal(motionView(s,0,0),null);
+    move(1,0);
+    assert.deepEqual([p.x,p.y,p.dir,p.dy,p.lastDir],[preview.x,preview.y,0,0,-key]);
+    move(60,LEFT|UP);
+    assert.deepEqual([p.x,p.y],[left,top]);
+    assert.equal(motionView(s,0,LEFT|UP),null);
   }
 });
 

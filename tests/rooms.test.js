@@ -7,9 +7,13 @@ const RoundSync=require('../src/round.js');
 function peer() {
   return {
     packets:[],closures:[],
-    send(text) {
+    send(text,optional=false) {
       const packet=JSON.parse(text);
-      if(packet.type==='frame') this.frame=packet.round;
+      if(packet.type==='frame') {
+        assert.ok(!('optional' in packet));
+        this.frame=packet.round;
+        this.optional=optional;
+      }
       else this.packets.push(packet);
     },
     get welcome() {return this.packets.find(p=>p.type==='welcome');},
@@ -155,7 +159,10 @@ test('a past memory checkpoint retains earned points without grading partially s
   const a=r.players[0],key=r.sequence[0];
   a.score=4;a.answers=[key];a.good=.3;
   r.fx=[{value:1,seat:0}];
-  const s=Room.restore(old,100).round;
+  const migrated=Room.restore(old,100).snapshot();
+  const reloaded=Room.restore(migrated,100);
+  assert.deepEqual(reloaded.snapshot().round,migrated.round);
+  const s=reloaded.round;
   assert.equal(s.players[0].score,3);
   assert.equal(s.players[0].good,0);
   assert.deepEqual(s.fx,[]);
@@ -263,6 +270,68 @@ test('departing a brief cannot block ready players, timed-out rooms and empty ro
   assert.equal(idle.lobby.rooms.size,0);
   assert.deepEqual(idle.host.closures,[4002]);
 });
+test('only memory and maths reduce routine frames, with every cue and gap sent immediately',()=>{
+  for(const {id} of Game.catalog) {
+    const {host,room,start,launch,tick}=group();
+    start(id);launch();
+    const period=id==='memory' || id==='math'?5:2;
+    assert.deepEqual(host.packets.filter(p=>p.type==='count').map(p=>p.countdown),[96,56,17]);
+    for(let t=1;t<=60;t++) {
+      tick(1);
+      const event=id==='memory' && [1,31,36].includes(t);
+      assert.equal(room.round.tick,t);
+      assert.equal(host.frame?.tick===t,event || t%period===0,id+' at tick '+t);
+      if(host.frame?.tick===t) assert.equal(host.optional,!event,id+' at tick '+t);
+      if(event) assert.equal(host.frame.display,t===1?0:t===31?-1:1);
+    }
+  }
+});
+
+test('simultaneous maths answers, reveal and the next question arrive on the same simulation tick',()=>{
+  const {players,room,start,launch,tick,send}=group();
+  start('math');launch();
+  const choices=[Game.ACTION,Game.RIGHT,Game.LEFT,Game.RIGHT];
+  tick(4);
+  for(const [i,p] of players.entries()) send(p,'input',{held:0,pressed:choices[i]});
+  tick(1); // Acceptance and a routine update coincide.
+  for(const p of players) {
+    assert.equal(p.frame.tick,5);
+    assert.equal(p.optional,false);
+    assert.ok(!('answer' in p.frame));
+    assert.deepEqual(p.frame.players.map(q=>q.answer),[true,true,true,true]);
+  }
+  const current=peer(),{code,handoffKey}=players[1].welcome;
+  send(current,'resume',{code,token:handoffKey,renew:true});
+  assert.equal(current.last.round.tick,5);
+  assert.ok(current.last.round.players.every(p=>p.answer===true));
+  tick(136);
+  assert.equal(current.frame.tick,141);
+  assert.equal(current.optional,false);
+  assert.equal(current.frame.phase,'reveal');
+  assert.deepEqual(current.frame.players.map(p=>p.answer),choices);
+  assert.deepEqual(current.frame.players.map(p=>p.score),choices.map(c=>c===room.round.answer?2:0));
+  tick(51);
+  assert.equal(current.frame.tick,192);
+  assert.equal(current.optional,false);
+  assert.equal(current.frame.index,1);
+  assert.equal(current.frame.phase,'play');
+  assert.deepEqual(current.frame.question,room.round.question);
+  assert.ok(current.frame.players.every(p=>p.answer===false));
+});
+
+test('a silent computer answer reaches both players before the next routine maths frame',()=>{
+  const {host,players,room,start,launch,tick}=group(2);
+  start('math');launch();
+  room.round.players[2].think=0;
+  tick(1);
+  assert.deepEqual(room.round.signals,[]);
+  assert.equal(host.frame.tick,1);
+  for(const player of players) {
+    assert.equal(player.optional,false);
+    assert.deepEqual(player.frame.players.map(p=>p.answer),[false,false,true,false]);
+  }
+});
+
 test('a relay can deliver several ordered memory taps in one simulation tick',()=>{
   const {host,room,start,launch,send,tick}=group();
   start('memory');launch();
@@ -272,8 +341,10 @@ test('a relay can deliver several ordered memory taps in one simulation tick',()
     send(host,'input',{held:pressed,pressed});
     send(host,'input',{held:0,pressed:0});
   }
-  tick(2);
+  tick(1);
   assert.deepEqual(s.players[0].answers,[2,2,4]);
+  assert.equal(host.frame.tick,s.tick);
+  assert.equal(host.optional,false);
   assert.deepEqual(host.frame.players[0].answers,[0,0,0]);
   assert.equal(s.players[0].score,0);
 });
@@ -301,12 +372,13 @@ test('all five server memory sets deliver only the viewer’s symbol and pitch u
   for(let set=0;set<5;set++) {
     const seen=players.map(()=>[]),notes=players.map(()=>[]);
     while(s.index<set || s.phase==='show') {
-      tick(2);
+      tick(1);
       assert.ok(!s.done);
       if(s.index<set) continue;
       assert.equal(s.index,set);
       for(const [i,{frame}] of players.entries()) {
         check(frame,i);
+        if(frame.tick!==s.tick) continue;
         if(frame.display>=0) seen[i][frame.display]=frame.sequence[frame.display];
         for(const cue of frame.signals) if(cue.type==='note') notes[i].push(cue.pitch);
       }
@@ -315,7 +387,11 @@ test('all five server memory sets deliver only the viewer’s symbol and pitch u
     assert.deepEqual(notes,seen);
     for(let j=0;j<s.sequence.length;j++) {
       for(const [i,client] of players.entries()) send(client,'input',{held:0,pressed:seen[i][j]});
-      tick(2);
+      tick(1);
+      for(const player of players) {
+        assert.equal(player.frame.tick,s.tick);
+        assert.equal(player.optional,false);
+      }
       if(s.phase==='play') for(const [i,client] of players.entries()) check(client.frame,i);
       if(!j && !set) {
         const {token}=players[2].welcome;
@@ -333,26 +409,37 @@ test('all five server memory sets deliver only the viewer’s symbol and pitch u
     }
   }
 });
-test('rejoining a memory checkpoint between frames keeps the pending note personal',()=>{
+test('rejoining a memory checkpoint plays only an unsent legacy note, once per seat',()=>{
   const {room,start,launch,tick,players}=group();
   start('memory');launch();tick(1);
   const {patterns}=room.round;
-  const restored=Room.restore(room.snapshot(),100);
-  const lobby=new Lobby({now:()=>100});
-  lobby.rooms.set(room.code,restored);
-  const clients=players.map((old,i)=>{
-    const client=peer();
-    lobby.message(client,{type:'resume',code:room.code,token:old.welcome.token});
-    const {round}=client.last;
-    assert.ok(!('patterns' in round));
-    assert.deepEqual(round.sequence,[patterns[i][0],0,0]);
-    assert.deepEqual(round.signals,[]);
-    return client;
-  });
-  lobby.step();
-  for(const [i,client] of clients.entries()) {
-    assert.deepEqual(client.frame.sequence,[patterns[i][0],0,0]);
-    assert.deepEqual(client.frame.signals,[{type:'note',pitch:patterns[i][0]}]);
+  assert.deepEqual(room.pendingSounds,[]);
+  for(const legacy of [false,true]) {
+    const saved=room.snapshot();
+    // The former 30 Hz sender held odd-tick sounds for the next frame.
+    if(legacy) saved.pendingSounds=saved.round.signals.slice();
+    const lobby=new Lobby({now:()=>100});
+    lobby.rooms.set(room.code,Room.restore(saved,100));
+    const clients=players.map((old,i)=>{
+      const client=peer();
+      lobby.message(client,{type:'resume',code:room.code,token:old.welcome.token});
+      const {round}=client.last;
+      assert.ok(!('patterns' in round));
+      assert.deepEqual(round.sequence,[patterns[i][0],0,0]);
+      assert.deepEqual(round.signals,[]);
+      return client;
+    });
+    lobby.step();
+    for(const [i,client] of clients.entries()) {
+      if(!legacy) assert.equal(client.frame,undefined);
+      else {
+        assert.deepEqual(client.frame.sequence,[patterns[i][0],0,0]);
+        assert.deepEqual(client.frame.signals,[{type:'note',pitch:patterns[i][0]}]);
+        assert.equal(client.optional,false);
+      }
+    }
+    for(let i=0;i<3;i++) lobby.step();
+    for(const client of clients) assert.deepEqual(client.frame.signals,[]);
   }
 });
 
@@ -465,7 +552,11 @@ test('each server viewer sees the live gauge, then only the shooter receives rel
       assert.equal(p.made,3);
     }
   }
+  // Leave rebound range before the release meter expires. A new catch
+  // would legitimately expose a fresh target on the same frame.
+  send(players[1],'input',{held:Game.LEFT,pressed:0});
   tick(48);
+  assert.equal(shooter.score,3);
   for(const client of players) empty(client.frame.players[1]);
 });
 
@@ -754,6 +845,115 @@ test('remote sticks preserve angle, tap and release on the assigned seat and rej
   const final=p.x;
   advance(1500);tick(2);
   assert.equal(p.x,final);
+});
+
+// Project only the legacy fields described by the migration at the first
+// published commit. All room, player and rejoin values are synthetic.
+function laneCheckpoint(round) {
+  return {
+    code:'LEGACY',stage:'play',host:1,run:2,turn:1,games:['buns',round.id,'lights'],
+    stars:[4,2,3,1],
+    slots:[null,{token:'fixture-seat-one'.padEnd(32,'-')},{token:'fixture-seat-two'.padEnd(32,'-')},null],
+    round:{humans:4,difficulty:0,rng:321,botRng:118,signals:[],fx:[],objects:[],
+      players:[3,5,7,11].map((score,i)=>({i,score,cpu:i===0||i===3,x:48+i*96})),...round}
+  };
+}
+
+function resumeCheckpoint(room,savedAt) {
+  let now=savedAt;
+  const lobby=new Lobby({now:()=>now});
+  lobby.rooms.set(room.code,room);
+  const players=room.slots.map((slot,i)=>{
+    if(!slot) return null;
+    const client=peer();
+    lobby.message(client,{type:'resume',code:room.code,token:slot.token});
+    assert.equal(client.welcome?.seat,i);
+    return client;
+  });
+  return {
+    players,
+    time:()=>now,
+    tick(n) {for(let i=0;i<n;i++) {now+=1000/Game.FPS;lobby.step();}},
+    input(i,held) {lobby.message(players[i],{type:'input',run:room.run,held,pressed:held});}
+  };
+}
+
+test('a reconstructed fixed-fuse lane room keeps its holder and resumes a new pass through a second checkpoint',()=>{
+  const savedAt=10_000;
+  const old=laneCheckpoint({id:'parcel',tick:180,time:3,remaining:25,index:2,
+    owner:1,previous:0,arrival:3.2,fuse:5.5});
+  const room=Room.restore(old,savedAt),s=room.round;
+  const first=resumeCheckpoint(room,savedAt);
+  assert.equal(room.host,1);
+  assert.deepEqual(first.players[2].last.members,['cpu','here','here','cpu']);
+  assert.deepEqual(first.players[2].last.stars,[4,2,3,1]);
+  assert.deepEqual(first.players[2].last.round.players.map(p=>p.score),[3,5,7,11]);
+  assert.deepEqual(s.players.map(p=>p.cpu),[true,false,false,true]);
+  assert.equal(s.fieldVersion,1);
+  assert.equal(s.tick,180);
+  assert.equal(s.time,3);
+  assert.equal(s.remaining,null);
+  assert.equal(s.phaseTick,180);
+  assert.equal(s.index,2);
+  assert.equal(s.owner,1);
+  assert.equal(s.recipient,-1);
+  assert.equal(s.flight,0);
+  assert.ok(['previous','arrival','fuse'].every(field=>!Object.hasOwn(s,field)));
+
+  first.input(1,Game.RIGHT|Game.UP|Game.ACTION);
+  first.tick(23);
+  assert.equal(first.players[2].frame.owner,1);
+  assert.equal(first.players[2].frame.recipient,2);
+  assert.ok(s.flight>0 && s.flight<s.game.throwTicks);
+
+  const next=room.snapshot(),restored=Room.restore(next,first.time());
+  assert.deepEqual(restored.snapshot().round,next.round);
+  const second=resumeCheckpoint(restored,first.time());
+  assert.equal(second.players[2].last.round.recipient,2);
+  assert.equal(second.players[2].last.round.flight,s.flight);
+  second.tick(s.game.throwTicks-s.flight+1);
+  const board=second.players[2].frame;
+  assert.equal(board.tick,222);
+  assert.equal(board.owner,2);
+  assert.equal(board.recipient,-1);
+  assert.deepEqual(board.players.map(p=>p.score),[3,6,7,11]);
+});
+
+test('a reconstructed fishing lane room resumes its clock and a new catch through a second checkpoint',()=>{
+  const savedAt=10_000;
+  const old=laneCheckpoint({id:'fishing',tick:408,time:6.8,remaining:27.2,phase:'bite',
+    objects:[{x:106,gold:false}]});
+  const room=Room.restore(old,savedAt),s=room.round;
+  const first=resumeCheckpoint(room,savedAt);
+  assert.deepEqual(first.players[2].last.round.players.map(p=>p.score),[3,5,7,11]);
+  assert.equal(s.fieldVersion,1);
+  assert.equal(s.tick,408);
+  assert.equal(s.time,6.8);
+  assert.equal(s.remaining,27.2);
+  assert.equal(s.phase,'wait');
+  assert.equal(s.index,2);
+  assert.equal(s.next,612);
+  assert.ok(s.biteAt>s.tick && s.biteAt<s.next);
+  assert.ok(s.objects.every(fish=>Number.isFinite(fish.y)));
+
+  first.input(2,Game.ACTION);
+  first.tick(2);
+  const cast=first.players[2].frame.players[2].cast;
+  assert.ok(cast>=0 && s.objects[cast].gold);
+  first.tick(s.biteAt-s.tick);
+
+  const next=room.snapshot(),restored=Room.restore(next,first.time());
+  assert.deepEqual(restored.snapshot().round,next.round);
+  const second=resumeCheckpoint(restored,first.time());
+  assert.equal(second.players[2].last.round.phase,'bite');
+  assert.equal(second.players[2].last.round.players[2].cast,cast);
+  second.input(2,Game.ACTION);
+  second.tick(2);
+  const board=second.players[2].frame;
+  assert.equal(board.players[2].cast,-1);
+  assert.equal(board.players[2].reel,1);
+  assert.deepEqual(board.players.map(p=>p.score),[3,5,11,11]);
+  assert.equal(board.objects[cast].caught,true);
 });
 
 test('a former lane checkpoint rebuilds the shared field without losing the clock, points or bomb holder',()=>{

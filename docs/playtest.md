@@ -22,9 +22,24 @@ The eleven redesigned contests use the same space for every seat. The beach alre
 | 操場神射手 | Chase a rebound, attempt a steal or time a shot. | There are two balls. Simultaneous steals favour the closest rival and a shot requires a release after charging. |
 | 小食部出餐 | Choose a stocked counter for the next ingredient and find a route back. | One serving fills one ticket. Delivery earns the points. A slip preserves progress. |
 
+## Reviewing a rule change
+
+Use the simulation as the source of truth. [The catalogue](../src/game.js) supplies the timer, allowed keys and action for each game. Its `step` rounds seconds to ticks at `FPS` and its `score` clamps the running total at zero. [Tricks](../src/tricks.js) supplies targeting, defence and penalties. Look up each game's scoring and end conditions below.
+
+| Game IDs | Rules to check |
+| --- | --- |
+| `shells` | [Beach](../src/beach.js) handles shell sharing in `collect`, projectiles in `flying` and the return time in `wash`. |
+| `buns`, `hurdles`, `flight` | Each [playground](../src/playground.js) tick awards pickups or crossings. Flight uses the catalogue's `glide` and `slowTicks` with [yard movement](../src/yard.js). |
+| `lights`, `balloons`, `memory`, `math`, `music` | [Game rules](../src/game.js) define `traffic`, `racePlan`, balloon hit values and power duration, `memorySets`, `memoryReveal`, `perfectBonus`, maths `questions` and beat windows. |
+| `parcel`, `treasure`, `fishing`, `dragon`, `hoops`, `orders` | The [activity definitions](../src/activities.js) supply catalogue entries and ticks. Check `bombs` and `throwTicks`, `unlock`, `shoal` and the bite window, `rippleTicks`, shot `range` and `shoot`, or ticket delivery. |
+
+1. Compare the changed rule with the [English table](../README.md#mini-games) and [glossary](../CONTEXT.md). Check the unit, whether a gain applies once per player or once per item, and what ends the round.
+2. Compare both briefs and the pause text with [keyboard and gamepad bindings](../src/input.js) and the changing [phone button names](../src/phone.js). For lights check **衝刺**, both coin values and the red penalty. For memory check five sets, timeout, private entry and the perfect bonus. For planes check **飛高**, release, ignored up, both rings and the two speeds affected by a hit.
+3. Run `node --test tests/touch.test.js` and the [phone checks](../README.md#build-and-verify). Inspect the smallest portrait and landscape briefs with the ready button visible. Check the room version too, where a readiness count replaces the solo hint.
+
 ## What the checks exercise
 
-- [Solo play](../tests/browser_smoke.py) checks the two menu choices, one controller and three computer classmates across a 15-round party. It also checks that the computer's score cannot replace a personal best. The phone tests verify that old records, mute and hand preferences survive a reload with a single controller.
+- [Solo play](../tests/browser_smoke.py) checks the two menu choices, one controller and three computer classmates across a 15-round party. It also checks that the computer's score cannot replace a personal best. The phone tests verify that old records, mute and hand preferences survive a reload with a single controller. The [direct speed check](../tests/online_touch.py) holds D on one device and pushes the other player's touch stick to the right edge. Both devices must measure 116 field units per second on the beach and 125 in the balloon game. It checks confirmed positions across at least four ticks and verifies that both players stop steering on release.
 
 - [The scripted player](../tests/player.js) makes a decision every 100 ms using positions, prompts, warning signs and other visible cues. It competes against three Normal classmates on the same seeds as four simpler strategies. A tie for first counts as first. Run `node tests/player.js 16` for 1,200 rounds.
 - [The browser playthrough](../tests/playthrough.py) sends keyboard events and scores in each practice game. [The phone checks](../tests/touch_play.py) use independent contacts, hand swapping, rotation, rapid reversals and the shot meter. [Shared fields](../tests/shared_yard.py) checks personal markers in a crowd, at edges and across viewport changes.
@@ -89,6 +104,34 @@ Server guests saw 29.9 to 30.0 regular frames per second. The largest whole-room
 
 The game order, random events and exact input timing vary on replay. Compare the same game and the same direction before attributing any change to a connection mode.
 
+## WebRTC host frame copies
+
+The throttled Chromium profile measures intermediate and broadcast copies separately and compares an isolated snapshot. It includes a replay that tampers with the displayed board. [Measurements and reproduction](direct-frame-profile.md)
+
+## Memory and maths traffic
+
+Keep 12 routine updates a second for these two games. The clock and direct host still run at 60 steps a second. Changes to the question, phase, visible symbol, accepted answers or sound cues go out on that step. A simultaneous event and routine update produce one frame. The relay keeps events even when it replaces an older routine frame. Movement and rhythm retain 30 routine updates a second.
+
+[The four-browser measurement](../tests/chalk_traffic.py) used Chromium 160 on loopback on 20 December 2026. It compared the 30 Hz sender at `51b7304` after prompt sealing with the 12 Hz trial. Run `python tests/chalk_traffic.py` against each build, then repeat with `--server`. The same script can target a different local URL as its first argument. Four independent 844 × 390 mobile contexts typed every correct answer, beginning 250 ms into each input period and spacing memory taps by at least 180 ms. Every player scored 33 in memory and 20 in maths. The check counts each prompt, entry sound, reveal and scoring sound.
+
+| Transport and game | Frame bytes at 30 Hz | Frame bytes at 12 Hz | Saving | Trial frames per recipient per second including events |
+| --- | ---: | ---: | ---: | ---: |
+| Direct memory | 3,062,163 | 1,525,683 | 50.2% | 15.0 |
+| Direct maths | 3,037,929 | 1,315,236 | 56.7% | 13.0 |
+| Server memory | 4,075,128 | 1,983,036 | 51.3% | 14.4 |
+| Server maths | 4,050,588 | 1,745,080 | 56.9% | 12.9 |
+
+These are UTF-8 frame payloads across three direct recipients or four server recipients. They exclude inputs, initial boards, signalling and transport overhead. Each number comes from one played round per setting. Memory lasted 30.15–30.75 seconds because a complete set can reveal early. Maths lasted about 32 seconds.
+
+| Keydown to first canvas acknowledgement, ms | Host median / p95 at 30 Hz | Host median / p95 at 12 Hz | Guest median / p95 at 30 Hz | Guest median / p95 at 12 Hz |
+| --- | ---: | ---: | ---: | ---: |
+| Direct memory | 17.8 / 36.7 | 17.7 / 19.9 | 33.6 / 52.5 | 18.3 / 35.5 |
+| Direct maths | 18.0 / 29.8 | 16.8 / 38.5 | 33.7 / 45.4 | 18.3 / 35.0 |
+| Server memory | 34.7 / 47.6 | 22.1 / 46.3 | 33.6 / 50.0 | 31.9 / 46.0 |
+| Server maths | 29.8 / 35.6 | 20.0 / 33.0 | 33.1 / 37.2 | 20.6 / 37.6 |
+
+Each device timed its own input until the draw showing acceptance finished. The median and 95th percentile use nearest rank over 23 host and 69 guest memory taps, or 10 host and 30 guest maths choices. All medians held or improved. Direct host maths p95 rose 8.7 ms on ten samples and server guest maths p95 rose 0.4 ms. The direct host still draws each simulation step. The counters do not measure display hardware or household internet delays. The saving exceeds half the frame bytes in every run and the immediate-event tests protect the fast feedback.
+
 ## Changes prompted by testing
 
 Pilots could collect low rings by sitting at the bottom. Ring and lightning centres now stay more than a pickup radius from both edges. The starting positions keep all four gliding pilots visible at the bottom. In 16 seeded rounds the pilot following visible cues averaged 40.5 points. Idling, holding ★ or tapping it every 100 ms earned zero in those rounds. A fixed-step check compares two pilots for 120 ticks after a sweet potato lands. Their climbs match while steering and dive input have half the effect for the target.
@@ -105,7 +148,9 @@ Those checks inject visibility events. A separate Chrome for Testing 161 run cha
 
 ### Keeping the screen awake
 
-The [mobile support table](https://developer.mozilla.org/en-US/docs/Web/API/WakeLock/request#browser_compatibility) lists Chrome for Android from 84 and Safari on iOS from 16.4. [WebKit introduced the feature in Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/#screen-wake-lock-api). Earlier iOS releases and some [Home Screen web apps before iOS 18.4](https://webkit.org/b/254545) may still dim or lock. A supported browser can also [release a lock to save power](https://www.w3.org/TR/screen-wake-lock/#auto-releasing-wake-locks). A host can keep the tab visible and wake the phone by hand, or choose server mode.
+The [mobile support table](https://developer.mozilla.org/en-US/docs/Web/API/WakeLock/request#browser_compatibility) lists Chrome for Android from 84 and Safari on iOS from 16.4. [WebKit introduced the feature in Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/). Earlier iOS releases and some [Home Screen web apps before iOS 18.4](https://webkit.org/b/254545) may still dim or lock. A supported browser can also [release a lock to save power](https://www.w3.org/TR/screen-wake-lock/#auto-releasing-wake-locks). A host can keep the tab visible and wake the phone by hand, or choose server mode.
+
+The [two-engine run](https://github.com/Ken-Mok/goldfish-recess/actions/runs/50601286524) used [mobile viewports](../tests/screen_awake.py) on Linux. WebKit 27.2 granted the native request and Chromium 161 declined it. Both completed the round with no active lock at results. Simulating an unsupported browser, a grant, denial, revocation and a late grant also allowed play to continue. Neither the guest nor a server-mode host made a request. Physical phone sleep and battery behaviour remain untested.
 
 ## Limits
 

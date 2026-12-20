@@ -5,24 +5,47 @@ import { createRequire } from 'node:module';
 import { reportSizes } from './sizes.mjs';
 
 const root = new URL('../', import.meta.url);
-const read = (name, encoding='utf8') => readFile(new URL(name, root),encoding);
+const standalone = 'goldfish-recess.html';
+const cannotBuild = (message, options) => new Error(`Cannot build dist/${standalone}: ${message}`, options);
+async function read(name, encoding='utf8') {
+  try {
+    return await readFile(new URL(name, root),encoding);
+  } catch(error) {
+    throw cannotBuild(`Cannot read ${name} (${error.code})`,{cause:error});
+  }
+}
+
 const font = (await read('assets/Cubic_11.woff2',null)).toString('base64');
-const license = await read('assets/OFL.txt');
+const licensePath = 'assets/OFL.txt';
+const license = await read(licensePath);
 const css = await read('src/style.css');
 const source = await read('index.html');
 // Only the hosted game can enter a room. Bundle its QR encoder locally so
 // room invitations never need an external service or an extra request.
 const qrPath = createRequire(import.meta.url).resolve('qrcode-generator');
-const qr = '/*!\n'+await read('assets/qrcode-license.txt')+'*/\n'+await readFile(qrPath,'utf8');
+const qrCode = await readFile(qrPath,'utf8');
+const qrNoticePath = 'assets/qrcode-license.txt';
+const qrNotice = await read(qrNoticePath);
+const qr = '/*!\n'+qrNotice+'*/\n'+qrCode;
 const scripts = [];
 for (const [,src] of source.matchAll(/<script src="([^"]+)"><\/script>/g)) {
-  scripts.push(await read(src));
+  scripts.push([src,await read(src)]);
 }
-if(!scripts.length) throw new Error('Missing game scripts');
-scripts.unshift(qr);
-if(scripts.some(code=>/<\/script/i.test(code))) throw new Error('Unexpected closing tag in game bundle');
+if(!scripts.length) throw cannotBuild('Missing game scripts in index.html');
+const bundle = [qr,...scripts.map(([,code])=>code)].join('\n');
+
+// Check the exact raw text going into both script elements. HTML looks
+// for the closing tag even inside JavaScript strings or inert text.
+const closingScript = /<\/script/i;
+if(closingScript.test(bundle)) {
+  const input = [[qrNoticePath,qrNotice],['qrcode-generator',qrCode],...scripts]
+    .find(([,code])=>closingScript.test(code))?.[0] ?? 'assembled game bundle';
+  throw cannotBuild('Unexpected closing script tag in '+input);
+}
+if(closingScript.test(license)) throw cannotBuild('Unexpected closing script tag in '+licensePath);
+
 let html = source.replace(/  <script src="[^"]+"><\/script>\n/g,'')
-  .replace('</body>',() => '<script>\n'+scripts.join('\n')+'\n</script>\n'+
+  .replace('</body>',() => '<script>\n'+bundle+'\n</script>\n'+
     '<script type="text/plain" id="font-license">\n'+license+'\n</script>\n</body>');
 const out = new URL('dist/',root);
 await mkdir(out,{recursive:true});
@@ -37,7 +60,7 @@ async function save(name,template,styles) {
   console.log(fileURLToPath(url)+' ('+bytes+' bytes)');
   return bytes;
 }
-const offlineBytes=await save('goldfish-recess.html',html,css);
+const offlineBytes=await save(standalone,html,css);
 
 // Optional fixed-height frame for an inline interactive preview in a longer page.
 if (process.argv.includes('--inline')) {
@@ -59,7 +82,7 @@ const webPage = source.replace(/  <script src="[^"]+"><\/script>\n/g,'')
   .replace('src/style.css','/style.css');
 const assets={
   'index.html':webPage,
-  'game.js':scripts.join('\n'),
+  'game.js':bundle,
   'style.css':css.replace('../assets/Cubic_11.woff2','/Cubic_11.woff2'),
   'Cubic_11.woff2':Buffer.from(font,'base64'),
   'OFL.txt':license

@@ -85,27 +85,41 @@ After an interruption, the game tries to resume audio when you return. If the sp
 
 Choose **輕鬆**, **普通** or **高手** in the setup screen or as the host of a room with fewer than four players. Easy opponents never initiate optional tricks. They still play the game, including passing bombs. Expert opponents react faster and make fewer mistakes. The same points and controls apply at every level.
 
+## Keyboard, sound and screen readers
+
+Use arrow keys and Enter to choose a mode and a game. Tab moves between controls. During a round, use the keys shown in its instructions. Arrows or WASD steer in movement games. Space performs the star action. The help panel lists the keys for choices and tricks. Esc pauses a solo round or opens the leave prompt in a room.
+
+The screen reader's polite score status says how much **your seat** gained or lost and your new total in Cantonese. Changes close together are combined. A burst that returns to the same total stays quiet. Score updates wait through countdowns, critical warnings and sealed prompts, and pending updates are cleared for results. The game's speaker controls music and effects independently of your screen reader's voice. Use the game speaker or a keyboard gesture to enable browser audio if needed.
+
+The field is a labelled canvas. Its moving objects, positions and timing cues have no equivalent navigable controls or descriptions for a screen reader. Keyboard instructions, game audio and score status help with feedback. They provide partial access to the mini-games.
+
+For a manual reader check, enable your screen reader, then use the keyboard to open **一個人玩**, **自由練習**, and **心算鬥大細**. Use a sighted helper to read the first on-screen question if needed. Press left or right for the larger side, or Space for equal. Listen for a single **加 2 分，而家 2 分。** after reveal and verify that Esc does not repeat the score. Repeat as the second device in a local room with the host answering alone first. The guest should stay quiet on the host's score and announce only their own correct answer after reveal.
+
+A Fish game Cloud check with Orca 48.1 and headed Chromium 156 recorded one score utterance after the maths reveal and no repeat on pause. That check used AT-SPI and a virtual audio sink. Speaker playback, pronunciation and other screen-reader and browser combinations still need listening checks.
+
+Automated Chromium checks cover the live region in the accessibility tree, rapid gains and losses, pauses, and the second seat in direct and server rooms. They check that memory prompts and sealed taps never reach the score status. Run the script without a URL to check the offline source, or with the root URL of a loopback server and optional `--server` to check that transport. [Score announcement checks](tests/score_announcements.py)
+
 ## Playing tricks
 
 Use **整** to target the highest-scoring available rival. A chest shake gives priority to players who are opening chests. The button turns red and says **擋** during the 0.9-second response window. Tap it to defend, even if the 4.5-second recharge bar is still filling. After the attempt the target gets 2.2 seconds of protection. A player who is already under attack cannot be targeted again.
 
 Three games use **★** instead. Throw a beach ball at the nearest available rival, throw a pie in the snack game or splash a nearby dragon boat. A ball and a pie lock onto the target's position when thrown. Step out of the red circle to dodge. Block a dragon boat wave with **★**.
 
-In **炸彈傳傳傳**, a bomb can burst during a pass. The display counts bombs. Each of the eight bombs gets a fresh chance to explode as play unfolds. Passing never resets the risk. The thrower remains responsible until the catch. The **★** shield returns an incoming bomb. Use **整** to disable a rival's shield. The two buttons have different jobs.
+In **炸彈傳傳傳**, a bomb can burst during a pass. The display counts bombs. Each of the eight bombs gets a fresh chance to explode as play unfolds. Passing never resets the risk. The thrower remains responsible until the catch. An active **★** shield blocks an incoming pass and leaves the bomb with the thrower. Use **整** to disable a rival's shield. The two buttons have different jobs.
 
 ## Mini-games
 
-Each timed round has eight more seconds of play. A memory round runs for up to 42.81 seconds and can finish early. A chase lasts for eight unpredictable explosions.
+The table gives the full playing time, excluding the countdown. Memory takes up to about 42.82 seconds and can finish early. The bomb chase ends after eight unpredictable explosions. Scores never drop below zero.
 
 | Game | Length | Play and scoring | Trick |
 | --- | --- | --- | --- |
 | 搶灘執貝殼 | 36 s | Run to pink shells for 1 point or gold shells for 3. Go below the red line before the tide. Swimmers return after 2.4 seconds. | Pick up a ball and use ★ to throw. Empty hands blow bubbles. |
 | 茶點接接樂 | 28 s | Race to a marked landing spot. Buns give 1 point, stars give 3 and bombs cost 2. Run into a rival to push them away. | ★ throws a cream pie. Step out of the circle to dodge. A hit blocks catches for 0.8 seconds. |
 | 紅綠燈衝刺 | 28 s | Run and sprint for coins worth 1 or 3. Dodge the cones. Each of four greens lasts 3 to 5.4 seconds. Keep running on yellow at your own risk. Holding a direction into red costs 3 once. A sharp turn, fresh move or sprint on red costs 3 again. | A banana slows a rival. |
-| 校運會跳欄 | 30 s | Jump for 2 points or take a shortcut for 1. The first runner through a starred gap earns 3 extra. | Send a rolling ball. Jump or block to escape it. |
+| 校運會跳欄 | 30 s | Jump over a hurdle for 2 points or go through the green gap for 1. The first runner through a starred gap earns 3 extra. | Send a rolling ball. Jump or block to escape it. |
 | 水珠射氣球 | 30 s | Hold ★ to fire upwards for 1 or 3 points. Shots push swimmers away. A lightning bolt speeds up firing and a triple drop gives spread shots. Each lasts 4 seconds. | Jam the water gun for 0.9 seconds. The target can still move. |
-| 紙飛機穿雲 | 29 s | Steer left or right, push down to dive and tap ★ to climb. Each plane can earn 2 points per white ring. Only the first gets a gold ring worth 5 or a lightning boost lasting 3 seconds. | A sweet potato makes a rival fart and halves their steering and dive speed for 2 seconds. The pilot can still climb normally. |
-| 黑板記憶王 | 5 sets | Remember your own row of 3, 4, 5, 5 or 6 symbols. Answers and scores appear together. Each match earns 1 and a perfect set adds 2. | Ink costs 1 point on an imperfect set. |
+| 紙飛機穿雲 | 29 s | Steer left or right. Hold down to dive and release down to glide. Up has no effect. Each new ★ press gives one climb. Each plane can earn 2 points per white ring. Only the first gets a gold ring worth 5 or a lightning boost lasting 3 seconds. | A sweet potato makes a rival fart and halves steering speed and the extra speed from diving for 2 seconds. Climb and gravity stay the same. |
+| 黑板記憶王 | 5 sets | Remember your own row of 3, 4, 5, 5 or 6 symbols. Answers and scores appear together when everyone finishes or time runs out. Each match earns 1 and a perfect set adds 2. | Ink reduces an imperfect set's reward by 1, down to zero. |
 | 心算鬥大細 | 32 s | Pick the larger expression or ★ for equal across 10 questions. A correct answer earns 2. | Chalk reduces the reward to 1. Answer before it lands or block. |
 | 小息節拍隊 | 30 s | Match symbols at the white circle for 1 or 2 points. | Mute the perfect bonus for 2 seconds. |
 | 炸彈傳傳傳 | 8 bombs | Run 25% faster while carrying the bomb. Hold ★ to pass to the nearest rival in range. Delivery earns 1. Each survivor gets 2. Tap ★ with empty hands to shield. | Break a shield and prevent another for 2 seconds. |
@@ -113,9 +127,9 @@ Each timed round has eight more seconds of play. A memory round runs for up to 4
 | 碼頭釣大魚 | 34 s | Follow the boardwalk, tap ★ near a fish shadow to cast and tap again when the float sinks. The first successful reel wins 2 or 4 points. | Swapped bait reduces the next catch within 4 seconds by 1 point. |
 | 龍舟爭霸 | 27 s | Race to a forming current for 5 points and a speed boost. Dodge rocks and bump boats. Steer left and right for up to 2 points at the start and after each current. | ★ splashes a nearby rival or blocks a wave. A hit cancels a boost. |
 | 操場神射手 | 30 s | Compete for two balls. Pick up, steal, release in green for 2 or at the yellow mark for 3 and chase the rebound. | Shrink the next shot's green zone for up to 4 seconds. |
-| 小食部出餐 | 30 s | Race for food and drinks in ticket order. Deliver a complete order to the green counter for 3. Tap ★ to drop a banana peel. | Add a bun to a rival's order. |
+| 小食部出餐 | 30 s | Race for food and drinks in ticket order. Deliver a complete order to the green counter for 3. Tap ★ to drop a banana peel. | Add a bun to a rival's order if the ticket has fewer than five items. |
 
-Read the [playtest notes](docs/playtest.md) for the observations and limits of the scripted checks.
+Read the [playtest notes](docs/playtest.md) for the observations and limits of the scripted checks. The [rule review checklist](docs/playtest.md#reviewing-a-rule-change) maps each game to its simulation.
 
 ## Build and verify
 
@@ -133,22 +147,38 @@ node tools/build.mjs
 npm start
 ```
 
+Run `node --test tests/build.test.mjs` for the packaging checks alone. They build a temporary checkout with the default CLI and `--inline`, verify the scripts, assets and licences, and check failures without touching your working `dist/`.
+
 Open [the local game](http://127.0.0.1:46734/) while the server runs. The server defaults to the loopback interface. The build also produces `dist/goldfish-recess.html` for offline play and `dist/web/` for Vercel. The optional `--inline` flag produces a version for an embedded frame.
 
 The **1,000,000-byte limit** applies only to the standalone HTML. At `3be320d` it used 938,602 raw bytes, leaving 61,398 bytes for growth. If it exceeds the limit, the build [reports the excess](tools/sizes.mjs) and fails. The log and GitHub Actions summary also show raw bytes and estimates for gzip level 9 and Brotli quality 6 per hosted file.
 
-Run browser checks in another terminal. Set `CHROMIUM_PATH` if using an existing Chromium binary.
+### Chromium browser checks
+
+Use CPython 3.13 or 3.14 for the browser tools. Game checks uses 3.13. Create a fresh virtual environment with either version and install the pinned dependencies. The file includes Pillow for QR images, greenlet for Playwright and Colorama for qrcode on Windows. [Browser requirements](requirements-browser.txt)
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install playwright "qrcode[pil]" zxing-cpp
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements-browser.txt
+.venv/bin/python -m pip check
 .venv/bin/python -m playwright install chromium
 .venv/bin/python tests/browser_smoke.py
+```
+
+On Linux, use `.venv/bin/python -m playwright install --with-deps chromium` if the browser's system libraries are missing. Set `CHROMIUM_PATH` to the full path of an existing compatible Chromium executable to use it instead of Playwright's download. The offline smoke check disables networking and plays all fifteen games in the source and standalone files. It checks one player with three computers, keyboard and touch controls, gamepad input, pausing, results and saved records.
+
+With `npm start` running on loopback in another terminal, run the room QR check. It decodes both QR sizes, follows the invitation, and measures Web Audio samples before and after mute and recovery. The check simulates one blocked audio start and observes the actual audio graph. Hardware speaker output is outside the check.
+
+```sh
+.venv/bin/python tests/room_qr.py http://127.0.0.1:46734/
+```
+
+For broader Chromium coverage, run these suites one at a time.
+
+```sh
 .venv/bin/python tests/touch_play.py
 .venv/bin/python tests/shared_yard.py
-.venv/bin/python tests/shared_yard.py --webkit
 .venv/bin/python tests/playthrough.py
-.venv/bin/python tests/room_qr.py
 .venv/bin/python tests/direct_play.py
 .venv/bin/python tests/host_visibility.py
 .venv/bin/python tests/screen_awake.py
@@ -159,15 +189,30 @@ python3 -m venv .venv
 .venv/bin/python tests/online_party.py
 ```
 
-The offline check disables networking. It checks one player and three computers in all fifteen games, keyboard and touch controls, the first connected gamepad, pausing, results and saved records. The room QR check decodes screenshots of both sizes, opens the exact invitation and measures Web Audio samples before and after mute and recovery. It cannot check the hardware speakers. For a second browser engine, run `.venv/bin/python -m playwright install webkit` followed by `.venv/bin/python tests/room_qr.py --webkit`. Set `WEBKIT_PATH` to use an existing Playwright WebKit binary.
+### Optional WebKit checks
+
+Use the same Python environment. On Linux, use `.venv/bin/python -m playwright install --with-deps webkit` when WebKit's system libraries are missing. Set `WEBKIT_PATH` to the full path of an existing compatible Playwright WebKit executable to use that installation.
+
+```sh
+.venv/bin/python -m playwright install webkit
+.venv/bin/python tests/shared_yard.py --webkit
+.venv/bin/python tests/playthrough.py --webkit
+.venv/bin/python tests/room_qr.py http://127.0.0.1:46734/ --webkit
+```
+
+### What the browser suites cover
 
 The phone checks use Chromium touch contacts, a fixed clock and multiple portrait and landscape sizes. They cover all 15 controllers, both hand preferences, a crowded beach, race labels, timed releases, defending, taps at button edges, firing while turning, cancellation, rotation and drawing at simulated 30, 60 and 120 Hz. The online touch test runs both modes with opposite hand preferences on the host and guest. It holds the guest's Ready button across another player's confirmation, counts inputs as the pointer events happen and checks for visible movement between network boards. The four-player smoke test verifies the lane painted for each guest. The moves test checks the guest's joystick angle and release on every screen.
 
-The player comparison runs five strategies against the same seeded rounds. The playthrough uses keyboard events to score in every practice game from visible cues and checks touch controls on the beach in the offline build. Set `PLAY_SHOTS` to a directory to save screenshots. Run `.venv/bin/python tests/playthrough.py --webkit` to repeat these checks with WebKit.
+The player comparison runs five strategies against the same seeded rounds. The playthrough uses keyboard events to score in every practice game from visible cues and checks touch controls on the beach in the offline build. Set `PLAY_SHOTS` to a directory to save screenshots.
 
 The direct play test opens real peer connections. It checks the default choice, manual server selection, failed offers, a browser without WebRTC, switching an existing room, data channel recovery and host migration. It counts message types and sizes without recording message bodies. Run `tests/direct_play.py --mixed` with Chromium and WebKit installed to test both engines as host. The [visibility check](tests/host_visibility.py) uses mobile viewports and simulated tab events to verify pause, lost updates, reconnect and resume. The [screen check](tests/screen_awake.py) tests real browser wake requests and simulates denial, revocation, missing support and a late grant. Both accept `--mixed`.
 
 The online smoke test opens four independent browser contexts and an extra client to check the room limit. It checks invitations, a lost connection during renewal, controls, a refresh, awards, replay and host transfer. The online moves test checks gliding, a mid-flight sweet potato, blocking, recovery, ball and tide physics, traffic light timing and all five memory sets on four devices. Run `tests/online_moves.py --memory-only` to focus on the private boards and sound, then add `--server` for server mode. Two players enter each full row before the next screen repaint. The full online party uses a landscape phone host, two touch guests and one keyboard guest. It takes about nine minutes and checks the floating controls, score totals, connection renewal and payload routing. Each online script accepts the website URL as its first argument. The smoke, moves and party tests default to direct rooms and accept `--server` to repeat them in Vercel mode.
+
+### Updating the browser pins
+
+Update the exact versions in the requirements file together with any changed transitive dependencies or platform markers. Recreate a virtual environment on each supported Python minor version, run `python -m pip check`, and import the scripts in `tests/` and `tools/share_qr.py`. After a Playwright update, reinstall the browsers for that version and rerun the offline smoke and local QR checks.
 
 ## Share the title screen
 
@@ -186,6 +231,8 @@ Share `dist/goldfish-recess-qr.png` for the illustrated card or `dist/goldfish-r
 ## Code and assets
 
 [Shared movement](src/yard.js) resolves steering, obstacles and pickups. The fixed-step rules live in [game.js](src/game.js), [playground.js](src/playground.js), [activities.js](src/activities.js), [beach.js](src/beach.js) and [tricks.js](src/tricks.js). [Arena](src/arena.js), [shared field art](src/yard-art.js), [festival art](src/festival-art.js) and [trick art](src/prank-art.js) draw the original pixel scenes. [The app](src/app.js) manages menus, controls and records. All music and sound effects use Web Audio. The [room coordinator](server/rooms.js) and the [browser host](src/direct.js) use the same [round logic](src/round.js). [Peer links](src/peers.js) handle direct connections.
+
+The first small menu extraction is proposed in the [Record book view design note](docs/record-book-view.md).
 
 The bundled [Cubic 11](https://github.com/ACh-K/Cubic-11) typeface is distributed unmodified with its [SIL Open Font License 1.1](assets/OFL.txt).
 

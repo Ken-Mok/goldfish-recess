@@ -12,6 +12,14 @@ function hit(s) {
   wait(s);
   assert.equal(s.players[1].reaction,'hit');
 }
+test('the plane, fishing and basketball warnings give the actual time limit of a hit',()=>{
+  for(const id of ['flight','fishing','hoops']) {
+    const s=game(id);
+    hit(s);
+    const seconds=(s.players[1].hitUntil-s.tick)/FPS;
+    assert.ok(s.game.prank.tip.includes(seconds+' 秒'),id);
+  }
+});
 test('a banana slows a rival but a fresh red tap still costs three steps',()=>{
   const s=game('lights'),b=s.players[1];
   assert.equal(T,32);
@@ -116,6 +124,13 @@ test('a narrow hoop changes the margin but the centre is still worth three',()=>
     step(s);
     assert.deepEqual(s.players.slice(0,2).map(p=>p.score),off?[2,0]:[3,3]);
   }
+});
+test('the order warning names the ticket limit and a full ticket stays full',()=>{
+  const s=game('orders'),b=s.players[1];
+  b.order=[L,A,R,L,R];
+  hit(s);
+  assert.equal(b.order.length,5);
+  assert.match(s.game.prank.tip,/未夠 5 件/);
 });
 test('one extra snack can be added without losing the completed prefix',()=>{
   const s=game('orders'),b=s.players[1];

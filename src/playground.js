@@ -165,14 +165,14 @@ function playgroundGames({yard,aiDelay,score,steer,DOWN,ACTION,DT}) {
         if(o.gold || o.kind==='boost') {
           const p=yard.claim(s,o,15);
           if(p) {
-            if(o.gold) score(s,p,5,o.x,o.y-17);
-            else {p.boostUntil=s.tick+180;s.signals.push({type:'bonus',seat:p.i});}
+            if(o.gold) score(s,p,s.game.rings.gold,o.x,o.y-17);
+            else {p.boostUntil=s.tick+s.game.rings.boostTicks;s.signals.push({type:'bonus',seat:p.i});}
             return false;
           }
         } else for(const p of s.players) {
           if(o.passes[p.i] || yard.distance(o,p)>15) continue;
           o.passes[p.i]=1;
-          score(s,p,2,p.x+12,p.y-19);
+          score(s,p,s.game.rings.white,p.x+12,p.y-19);
         }
         return o.x>-18;
       });
