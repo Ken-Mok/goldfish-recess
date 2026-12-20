@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 from browser_smoke import click, make_page
 from quiz_play import PAGES, QUIZZES, check_fonts, check_layout, enter, snapshot
 
-SIZES = ((320, 480), (568, 320))
+SIZES = ((320, 480), (568, 260), (568, 320), (640, 360), (667, 375))
 
 # Render controlled public states through the same board used in practice.
 SWEEP = """quiz => {
@@ -22,23 +22,28 @@ SWEEP = """quiz => {
     const cards=[...root.querySelectorAll('.quiz-card span')];
     const seats=[...root.querySelectorAll('.quiz-seats > div')];
     const guide=document.querySelector('.quiz-guide');
+    const tools=[board.querySelector('#game-sound'),board.querySelector('#pause')];
+    const labels=board.querySelectorAll(
+        '.quiz-number, .quiz-card b, .quiz-seats :is(b,span), .quiz-guide, .score :is(span,strong), #time');
+    const faces=root.querySelectorAll('.quiz-face');
     const faults=[];
     const maxima={clueLines:0,revealLines:0,optionLines:0};
     let longest,longestOption;
     const within=(outer,r)=>r.left>=outer.left-1 && r.top>=outer.top-1 &&
         r.right<=outer.right+1 && r.bottom<=outer.bottom+1;
     const report=(id,what,detail)=>{if(faults.length<12) faults.push({id,what,detail});};
-    const measure=(el,container,id,what)=>{
-        const range=document.createRange();
+    const range=document.createRange();
+    const textRows=el=>{
         range.selectNodeContents(el);
-        const rows=[...range.getClientRects()].filter(r=>r.width>0);
+        return [...range.getClientRects()].filter(r=>r.width>0 && r.height>0);
+    };
+    const measure=(el,container,id,what,rows)=>{
         const lines=new Set(rows.map(r=>Math.round(r.top))).size;
         const rect=el.getBoundingClientRect();
         if(edition.lang==='en') for(const word of el.textContent.matchAll(/[A-Za-z]+(?:[-'][A-Za-z]+)*/g)) {
-            const token=document.createRange();
-            token.setStart(el.firstChild,word.index);
-            token.setEnd(el.firstChild,word.index+word[0].length);
-            const tokenLines=new Set([...token.getClientRects()].map(r=>Math.round(r.top)));
+            range.setStart(el.firstChild,word.index);
+            range.setEnd(el.firstChild,word.index+word[0].length);
+            const tokenLines=new Set([...range.getClientRects()].map(r=>Math.round(r.top)));
             if(tokenLines.size!==1) report(id,'split English word',word[0]);
         }
         if(!el.textContent || !lines || lines>2 ||
@@ -52,21 +57,43 @@ SWEEP = """quiz => {
         const field=root.getBoundingClientRect();
         const screen={left:0,top:0,right:innerWidth,bottom:innerHeight};
         const targets=buttons.map(b=>b.getBoundingClientRect());
+        // The console is centred, so the utility rectangles can move when a
+        // prompt wraps or the reveal adds a row. Measure them in each state.
+        const utilities=tools.filter(tool=>tool?.checkVisibility({visibilityProperty:true,opacityProperty:true}))
+            .map(tool=>({tool,rect:tool.getBoundingClientRect()}));
+        const overlap=(rows,what,el)=>{
+            for(const {tool,rect:b} of utilities) {
+                if(rows.some(r=>Math.min(r.right,b.right)-Math.max(r.left,b.left)>.5 &&
+                    Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top)>.5))
+                    report(id,'utility overlap',{control:tool.id,phase:reveal?'reveal':'answer',content:what,text:el.textContent});
+            }
+        };
+        const measureText=(el,container,what)=>{
+            const rows=textRows(el);
+            overlap(rows,what,el);
+            return measure(el,container,id,what,rows);
+        };
+        for(const el of labels) overlap(textRows(el),el.className || el.tagName.toLowerCase(),el);
+        if(reveal) for(const face of faces) overlap([...face.getClientRects()],'reaction face',face);
+        if(utilities.length!==tools.length || utilities.some(({tool,rect:r})=>
+            r.width<44 || r.height<44 || !within(outer,r) ||
+            !tool.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))))
+            report(id,'quiz utilities must be visible and reachable at 44 × 44');
         if(!within(screen,outer) || !within(outer,field) ||
             !within(outer,guide.getBoundingClientRect()) ||
             targets.some((r,i)=>r.width<44 || r.height<44 || !within(outer,r) ||
                 !buttons[i].contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))) ||
             targets.some((r,i)=>i && r.left<targets[i-1].right-1)) report(id,'board or controls',{height:outer.height});
-        const clue=measure(prompt,field,id,'clue');
+        const clue=measureText(prompt,field,'clue');
         maxima.clueLines=Math.max(maxima.clueLines,clue.lines);
         for(const option of cards) {
-            const size=measure(option,option.closest('.quiz-card').getBoundingClientRect(),id,'card');
+            const size=measureText(option,option.closest('.quiz-card').getBoundingClientRect(),'card');
             maxima.optionLines=Math.max(maxima.optionLines,size.lines);
             if(!longestOption || size.width>longestOption.width)
                 longestOption={id,text:option.textContent,width:size.width};
         }
         if(!reveal) return clue;
-        const line=measure(punchline,field,id,'punchline');
+        const line=measureText(punchline,field,'punchline');
         maxima.revealLines=Math.max(maxima.revealLines,line.lines);
         if(seats.some(seat=>seat.scrollWidth>seat.clientWidth+1 ||
              !within(field,seat.getBoundingClientRect()) ||
@@ -79,7 +106,7 @@ SWEEP = """quiz => {
             const order=[0,1,2].map(i=>(i+offset)%3);
             const right=order.indexOf(key);
             const wrong=(right+1)%3;
-            const state={id,index:0,count:10,prompt:text,options:order.map(i=>options[i]),
+            const state={id,index:offset===2?9:0,count:10,prompt:text,options:order.map(i=>options[i]),
                 phase:'answer',left:480,ready:[true,true,false,true]};
             renderer.draw(state);
             if(root.hasAttribute('data-outcome') || root.querySelector('[data-reaction], .quiz-card.correct') ||
