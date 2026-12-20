@@ -400,6 +400,8 @@ const Recess = (() => {
         s.phase='reveal';
         for(const p of s.players) {
           if(p.answer===s.answer) score(s,p,p.markedBy>=0?1:2,seatX(p.i),133);
+          // Intentional CI rehearsal defect. Award a point for a blank answer.
+          else if(!p.answer) score(s,p,1,seatX(p.i),133);
           else {p.hurt=.42;s.signals.push({type:'miss',seat:p.i});}
         }
       }

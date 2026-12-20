@@ -1,9 +1,8 @@
-name: CI
+name: Intentional balance regression rehearsal
 
 on:
-  pull_request:
   push:
-    branches: [main, 'ci/rehearsal-*']
+    branches: [ci/rehearsal-2-20261220]
 
 permissions:
   contents: read
@@ -21,6 +20,11 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
+      - name: Detect the intentional maths scoring regression
+        shell: bash
+        run: |
+          set -o pipefail
+          node tools/compare-balance.js --strict | tee -a "$GITHUB_STEP_SUMMARY"
       - run: node --test
       - run: node tools/build.mjs
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
