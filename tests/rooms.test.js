@@ -2,6 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {Lobby,Room,COUNTDOWN,REJOIN_MS,IDLE_MS}=require('../server/rooms.js');
 const Game=require('../src/game.js');
+const RoundSync=require('../src/round.js');
 
 function peer() {
   return {
@@ -472,6 +473,78 @@ test('checkpoints preserve both random streams and the exact mid-game simulation
     }
     assert.deepEqual(restored.snapshot().round,room.snapshot().round,game.id);
   }
+});
+
+function seededReplay(id,seed) {
+  const {room,start,tick}=group(2);
+  start(id);
+  RoundSync.begin(room,id,room.options.difficulty,seed);
+  tick(COUNTDOWN);
+  const round=room.round;
+  let restored;
+  // Compare the live fields, including anything a faulty snapshot might omit.
+  const state=({rng,botRng,...data})=>({...data,rng:rng.state(),botRng:botRng.state()});
+  const compare=()=>assert.deepEqual(state(restored),state(round));
+  function checkpoint() {
+    restored=Room.restore(room.snapshot(),round.time*1000).round;
+    compare();
+  }
+  function advance(ticks,held=0) {
+    for(let i=0;i<ticks;i++) {
+      const input=[{held,pressed:i===0?held:0}];
+      Game.step(round,input);
+      if(restored) {
+        Game.step(restored,input);
+        compare();
+      }
+    }
+  }
+  return {round,advance,checkpoint};
+}
+
+test('a fishing checkpoint during a bite keeps the cast, reel and next school',()=>{
+  const {round:s,advance,checkpoint}=seededReplay('fishing',321);
+  const player=s.players[0];
+  function castUntilBite() {
+    advance(1,Game.ACTION);
+    advance(s.biteAt+6-s.tick);
+    assert.equal(s.phase,'bite');
+    assert.ok(player.cast>=0);
+  }
+  castUntilBite();
+  advance(1,Game.ACTION);
+  advance(s.next-s.tick);
+  castUntilBite();
+  assert.equal(player.score,2);
+  const fish=s.objects[player.cast];
+  assert.ok(fish.gold && !fish.caught);
+  checkpoint();
+  advance(1,Game.ACTION);
+  assert.ok(fish.caught);
+  assert.equal(player.cast,-1);
+  assert.equal(player.score,6);
+  advance(300);
+  assert.ok(s.index>1);
+});
+
+test('a checkpoint with a falling bun preserves its landing, catch and next spawn',()=>{
+  const {round:s,advance,checkpoint}=seededReplay('buns',88);
+  advance(24,Game.RIGHT|Game.UP);
+  advance(66);
+  const bun=s.objects.find(o=>o.type==='bun' && o.start>0 && o.start<s.tick && s.tick<o.land);
+  assert.ok(bun);
+  const next=s.next;
+  checkpoint();
+  advance(28,Game.RIGHT);
+  assert.ok(s.next>next);
+  advance(bun.land-s.tick-1);
+  assert.ok(s.objects.includes(bun));
+  assert.equal(s.players[0].score,1);
+  advance(1);
+  assert.equal(s.tick,bun.land);
+  assert.ok(!s.objects.includes(bun));
+  assert.equal(s.players[0].score,2);
+  advance(300);
 });
 
 test('older bomb and racing checkpoints resume under the new rules without losing scores',()=>{
