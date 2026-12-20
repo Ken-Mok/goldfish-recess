@@ -26,11 +26,12 @@ const Phone = (() => {
   };
   const instructions=game=>({...game,...wording[game.id]});
   function handLabel(part,leftHand) {
+    if(part==='揀答案') return 'A、B、C 照排';
     if(part==='搖桿') return leftHand?'右手推搖桿':'左手推搖桿';
     return (leftHand?'左手':'右手')+part;
   }
   function preference(game,leftHand) {
-    const part=game.steer?'搖桿':answers(game)?'整蠱':'出招';
+    const part=game.quiz?'揀答案':game.steer?'搖桿':answers(game)?'整蠱':'出招';
     return '<div class="instructions hand-preference"><span>'+handLabel(part,leftHand)+'</span>'+
       '<button type="button" data-act="hand" data-part="'+part+'" aria-pressed="'+leftHand+'">'+
       '<svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 6h15l-4-4m5 12H3l4 4"/></svg>手掣調位</button></div>';

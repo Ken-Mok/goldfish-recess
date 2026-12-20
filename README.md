@@ -2,7 +2,7 @@
 
 <a href="https://goldfish-recess.vercel.app/"><img align="right" src="docs/play-qr.png" width="164" height="164" alt="Scan to open Goldfish Recess on your phone"></a>
 
-**[Play in your browser](https://goldfish-recess.vercel.app/)** · [Download the game as a ZIP](https://github.com/Ken-Mok/goldfish-recess/archive/refs/heads/main.zip)
+**[Play in your browser](https://goldfish-recess.vercel.app/)** · [Download the main branch as a ZIP](https://github.com/Ken-Mok/goldfish-recess/archive/refs/heads/main.zip) · [Changelog and verified release ZIP](CHANGELOG.md)
 
 Play 15 Cantonese mini-games with four original classmates at a seaside school. Play solo against three computer classmates or join a room for two to four people. Each person uses their own device.
 
@@ -42,25 +42,43 @@ The host and each guest may learn [each other's IP address](https://developer.mo
 
 When a guest drops out during play in either mode, the game releases the joystick and buttons immediately. It waits 1.5 seconds before a computer takes over. A short reload therefore keeps the next move in the player's hands. Reload the original tab within 45 seconds to reclaim a reserved seat. The invitation contains only the room code. The rejoin key stays in tab storage. **離開房間** gives up your seat immediately. If the host leaves, another player becomes host. A direct game can keep running through a brief signaling interruption. Losing or reloading the host tab restarts just the unfinished round. In a server game, play continues.
 
+### Multiplayer data use
+
+On 20 December 2026, two test parties of four browser players each ran all 15 games with brief scripted inputs.
+
+| Session | Time to last round result | WebSocket bytes, sent + received | WebRTC bytes, each send counted once |
+| --- | --- | ---: | ---: |
+| Public site, WebRTC 直連 | 8 min 41 s | 209,108 | 64,051,528 |
+| Local server, server mode | 8 min 44 s | 85,879,836 | 0 |
+
+In direct play, the WebRTC total includes board updates from the host and controls from the guests. The separate WebSocket total covers connection signalling and room messages. In server mode, WebSocket traffic includes both gameplay and room messages.
+
+These historical totals add up the message contents across all four browsers. They exclude page downloads, protocol overhead and retransmissions. Later game versions and different play patterns can change the totals. A phone's data meter tracks one device, and hosting bills use the provider's own usage figures. [Original playtest results](docs/playtest.md#four-player-session-results)
+
+In a full direct room, the host sends a board update to each of three guests. Each guest mainly sends their own controls and receives one stream of updates, so the host usually uploads more. The separate local tests at `fe446a4` measured traffic by seat in both modes. [Per-device playtest results](docs/playtest.md#four-device-sample-before-the-quiz-additions) · [Per-game CSV](docs/traffic-15.csv)
+
 ## Solo and offline play
 
 Choose **一個人玩** and pick your classmate and computer difficulty. Start a party of 3, 5, 9 or 15 rounds, or use **自由練習** to choose and replay one mini-game. Both options work offline. You can also [build a self-contained offline file](#build-and-verify).
+
+**爆笑中文版** is a practice-only Cantonese quiz that draws ten questions from 100 original puzzles. Choose A, B or C within eight seconds. The scroll reveals the answer, everyone's picks and the points earned. A single correct player gets the spotlight. Its personal best has its own place in the record book.
 
 Browsers [handle saved data for local files differently](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage#description). If your browser shows local storage in its developer tools, open the downloaded game, delete only the `goldfish-recess.v1` entry for that file and reload before playing again. This resets the record book and settings together.
 
 ## Controls
 
-Each device has one controller in all 15 games. Your keys stay the same in a room, whichever seat you get. A gold **你** marks your character and score. The other three players remain visible.
+Each device has one controller. Your keys stay the same in a room, whichever seat you get. A gold **你** marks your character and score. The other three players remain visible.
 
 | Games | Keyboard | Action | Trick or block |
 | --- | --- | --- | --- |
 | Eleven games with a 360° stick | WASD or arrow keys | Space | E where available |
 | 紙飛機穿雲 | A and D or left and right to steer, S or down to dive | Tap Space to climb | E |
 | Memory, maths and rhythm | A or left for the left prompt, D or right for the right prompt | W, up or Space for the centre prompt | S or down |
+| 爆笑中文版 | A or left for choice A, D or right for choice C | Space for choice B |  |
 
 In solo **紅綠燈衝刺**, you can also drag the on-screen joystick with a mouse and press Space to sprint.
 
-On a gamepad, use the D-pad or left stick for movement, A for action and B for tricks or blocks. The game uses the first connected gamepad reported by the browser.
+On a gamepad, use the D-pad or left stick for movement, A for action and B for tricks or blocks. The game uses the first connected gamepad reported by the browser. In 爆笑中文版, left, the A button and right map to choices A, B and C.
 
 **On a phone**, the strip under the field shows your place in this round and a short cue. In solo play or a room, tap **手掣調位** before a round to swap the controls between hands. Your browser remembers the choice when storage is available. Friends in the same room can each choose a different layout.
 
@@ -71,7 +89,7 @@ Turn the phone sideways to play with your thumbs on either side of the field. In
 - On the beach, tap **吹泡泡** or pick up a ball and tap **掟**. In 水珠射氣球 hold **發射** to fire while steering. Each finger keeps its own action until lifted, so drifting onto **整** never spends a trick. A red **擋** lets you block during a recharge.
 - In 龍舟爭霸 look for forming currents. Move close to another boat to splash it. In 炸彈傳傳傳 hold **傳彈** and run to a rival. The action becomes **開盾** with empty hands. In 操場神射手 pick up a ball or tap **偷波** near a holder. Hold **儲力** until the white marker reaches green, then release. Aim for yellow for three points.
 - Follow your ticket in 小食部出餐 by running to ingredients, then go to the green counter. In 寶箱點分 keep holding at the chest and release if a skull appears.
-- Three-way answers always read left, star, right, even when the hands are swapped. In 黑板記憶王 you can see how many taps were accepted while the choices stay private until reveal.
+- Quiz choices stay in A, B, C order for both hand settings. Other three-way answers always read left, star, right, even when the hands are swapped. In 黑板記憶王 you can see how many taps were accepted while the choices stay private until reveal.
 
 Use arrows and Enter for menus. Tab also moves through input fields and lists. Esc, P and gamepad Start pause a solo round. Changing tabs also pauses solo play. Online, a back button or Esc opens a leave prompt while the other players keep playing.
 
@@ -133,6 +151,8 @@ Read the [playtest notes](docs/playtest.md) for the observations and limits of t
 
 ## Build and verify
 
+See the [contributor guide](CONTRIBUTING.md) for quick setup, which checks to run and how to report a bug safely.
+
 The [Game checks](.github/workflows/ci.yml) job runs on pull requests and pushes to `main` or a temporary `ci/rehearsal-*` branch. It runs the Node tests, builds the game and plays both `index.html` and the standalone file offline in Chromium. Run browser suites one at a time.
 
 Use Node.js 22 or later for the build, local server and tests. If you already downloaded the ZIP, run the commands from the extracted folder starting at `npm ci`.
@@ -151,7 +171,7 @@ Run `node --test tests/build.test.mjs` for the packaging checks alone. They buil
 
 Open [the local game](http://127.0.0.1:46734/) while the server runs. The server defaults to the loopback interface. The build also produces `dist/goldfish-recess.html` for offline play and `dist/web/` for Vercel. The optional `--inline` flag produces a version for an embedded frame.
 
-The **1,000,000-byte limit** applies only to the standalone HTML. At `3be320d` it used 938,602 raw bytes, leaving 61,398 bytes for growth. If it exceeds the limit, the build [reports the excess](tools/sizes.mjs) and fails. The log and GitHub Actions summary also show raw bytes and estimates for gzip level 9 and Brotli quality 6 per hosted file.
+The **1,000,000-byte limit** applies only to the standalone HTML. With build-time JavaScript minification, the measured build uses 862,284 raw bytes, leaving 137,716 bytes for growth. If it exceeds the limit, the build [reports the excess](tools/sizes.mjs) and fails. The log and GitHub Actions summary show raw bytes and estimates for gzip level 9 and Brotli quality 6 per hosted file. [Bundle measurements](docs/bundle-minification.md)
 
 ### Chromium browser checks
 
@@ -176,6 +196,8 @@ With `npm start` running on loopback in another terminal, run the room QR check.
 For broader Chromium coverage, run these suites one at a time.
 
 ```sh
+.venv/bin/python tests/quiz_play.py
+.venv/bin/python tests/quiz_layout.py
 .venv/bin/python tests/touch_play.py
 .venv/bin/python tests/shared_yard.py
 .venv/bin/python tests/playthrough.py
@@ -204,7 +226,7 @@ Use the same Python environment. On Linux, use `.venv/bin/python -m playwright i
 
 The phone checks use Chromium touch contacts, a fixed clock and multiple portrait and landscape sizes. They cover all 15 controllers, both hand preferences, a crowded beach, race labels, timed releases, defending, taps at button edges, firing while turning, cancellation, rotation and drawing at simulated 30, 60 and 120 Hz. The online touch test runs both modes with opposite hand preferences on the host and guest. It holds the guest's Ready button across another player's confirmation, counts inputs as the pointer events happen and checks for visible movement between network boards. The four-player smoke test verifies the lane painted for each guest. The moves test checks the guest's joystick angle and release on every screen.
 
-The player comparison runs five strategies against the same seeded rounds. The playthrough uses keyboard events to score in every practice game from visible cues and checks touch controls on the beach in the offline build. Set `PLAY_SHOTS` to a directory to save screenshots.
+The player comparison runs five strategies against the same seeded rounds. The playthrough uses keyboard events to score in every practice game from visible cues and checks touch controls on the beach in the offline build. Add `--bundle` to play all 15 games from that build. Set `PLAY_SHOTS` to a directory to save screenshots.
 
 The direct play test opens real peer connections. It checks the default choice, manual server selection, failed offers, a browser without WebRTC, switching an existing room, data channel recovery and host migration. It counts message types and sizes without recording message bodies. Run `tests/direct_play.py --mixed` with Chromium and WebKit installed to test both engines as host. The [visibility check](tests/host_visibility.py) uses mobile viewports and simulated tab events to verify pause, lost updates, reconnect and resume. The [screen check](tests/screen_awake.py) tests real browser wake requests and simulates denial, revocation, missing support and a late grant. Both accept `--mixed`.
 

@@ -75,7 +75,7 @@ const Recess = (() => {
   const seatX=i=>48+i*96;
   const laneY=i=>76+i*42;
   function create(id,{humans=1,difficulty=1,seed=1}={}) {
-    const game=catalog.find(entry=>entry.id===id);
+    const game=practiceCatalog.find(entry=>entry.id===id);
     if(!game) throw new Error('Unknown mini-game '+id);
     const s={id,game,humans,difficulty, rng:random(seed), botRng:random(seed^0x7731b212),
       tick:0,time:0,remaining:game.seconds??null,done:false,signals:[],fx:[],objects:[],
@@ -456,6 +456,12 @@ const Recess = (() => {
     catalog.push(game);
     rules[game.id]={init,bot,tick};
   }
+  const makeQuiz=typeof module==='undefined'?schoolQuiz:require('./quiz.js');
+  const zh=typeof module==='undefined'?cantoneseQuiz:require('./quiz-zh.js');
+  const quiz=makeQuiz({choices,FPS,flag},zh);
+  rules[quiz.game.id]={init:quiz.init,tick:quiz.tick,bot:quiz.bot};
+  // Only the practice picker and local records include the unreleased quiz.
+  const practiceCatalog=[...catalog,quiz.game];
   for(const game of catalog) tricks.register(game);
   const rounds=[3,5,9,catalog.length];
   function restoreRules(s) {
@@ -524,7 +530,7 @@ const Recess = (() => {
     });
     return changed?{...s,players}:null;
   }
-  return {SEATS,catalog,rounds,playlist,awards,ranks,addScores,create,step,stickKeys,motionView,random,DT,FPS,LEFT,RIGHT,ACTION,UP,DOWN,seatX,laneY,
+  return {SEATS,catalog,practiceCatalog,quizView:quiz.view,rounds,playlist,awards,ranks,addScores,create,step,stickKeys,motionView,random,DT,FPS,LEFT,RIGHT,ACTION,UP,DOWN,seatX,laneY,
     TRICK,TRICK_TICKS,RECHARGE_TICKS,PIE_RADIUS,restoreRules,canTrick:tricks.ready};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=Recess;

@@ -19,6 +19,15 @@ const Icons = (() => {
         p.rect(16,y+4,3,2,y===3?gold:'#64ffad');
       }
     },
+    quizBrush(p) {
+      p.round(3,4,17,15,2,ink);p.rect(4,5,15,13,'#9e2e3c');
+      p.rect(2,5,2,13,orange);p.rect(19,5,2,13,orange);
+      p.rect(4,6,14,2,gold);p.rect(5,15,12,2,'#df7652');
+      p.poly([18,2,22,5,12,15,8,15,8,11],ink);
+      p.poly([18,3,20,5,13,12,11,10],gold);
+      p.poly([11,10,14,13,9,19,6,20,7,16],ink);
+      p.rect(9,14,2,2,cream);p.rect(5,21,4,1,ink);
+    },
     network(p) {
       p.oval(12,12,10,10,blue);p.oval(12,11,9,9,sky);
       p.poly([4,10,7,5,12,4,14,7,9,10,10,14,6,13],'#26b873');

@@ -386,7 +386,7 @@ def phone_instructions(browser):
                   treasure="開箱", hurdles="跳起", flight="飛高", fishing="拋竿",
                   dragon="擋浪", parcel="開盾", hoops="儲力", orders="魚蛋",
                   memory="到你喇", math="箭嘴", music="星星")
-    assert set(labels) == set(page.locator('[data-act="choose"]').evaluate_all("els=>els.map(e=>e.dataset.id)"))
+    assert set(labels) | {'quizZh'} == set(page.locator('[data-act="choose"]').evaluate_all("els=>els.map(e=>e.dataset.id)"))
     for game, label in labels.items():
         click(page, "choose", f'[data-id="{game}"]')
         rules=page.locator(".brief-rules").inner_text()

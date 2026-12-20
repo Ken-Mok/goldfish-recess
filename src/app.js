@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const $=id=>document.getElementById(id);
-  const {SEATS,catalog,rounds}=Recess;
+  const {SEATS,catalog,practiceCatalog,rounds}=Recess;
   const {names,uniforms}=Classmates;
   const icon=Icons.html;
   const root=$('arcade'), home=$('home'), shade=$('shade'), dialog=$('dialog'), match=$('match');
@@ -17,7 +17,7 @@
     for(const {el} of padKeys) el.classList.remove('held');
   }
   function controlChanged() {
-    if(!isInGame()) return;
+    if(!isInGame() || round.game.quiz) return;
     const held=hub.held(round.game.steer);
     for(const {el,bit} of padKeys) el.classList.toggle('held',!!(held&bit));
     // A guest can turn or fire between two display frames. Send the edge
@@ -25,6 +25,7 @@
     if(net && stage==='play') net.control(readInput(),performance.now());
   }
   function readInput() {
+    if(round.game.quiz) return hub.scanQuiz();
     return hub.scan(round.id==='memory' && round.phase==='play',round.game.steer);
   }
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -56,7 +57,7 @@
       const safe=n=>Number.isSafeInteger(n)&&n>=0;
       if(safe(data.played)) book.played=data.played;
       if(safe(data.won)) book.won=Math.min(data.won,book.played);
-      for(const g of catalog) if(safe(data.scores?.[g.id])) book.scores[g.id]=data.scores[g.id];
+      for(const g of practiceCatalog) if(safe(data.scores?.[g.id])) book.scores[g.id]=data.scores[g.id];
       audio=data.audio!==false;
       leftHand=data.leftHand===true;
       save();
@@ -180,9 +181,9 @@
       {back:'home',start});
   }
   function gameTiles(pick) {
-    return '<div class="games-grid">'+catalog.map(g=>{
+    return '<div class="games-grid">'+practiceCatalog.map(g=>{
       const el=pick?'button':'div';
-      return '<'+el+' class="tile" '+(pick?'type="button" data-act="choose" data-id="'+g.id+'"':'')+'>'+
+      return '<'+el+' class="tile" data-id="'+g.id+'" '+(g.theme?'data-theme="'+g.theme+'" ':'')+(pick?'type="button" data-act="choose"':'')+'>'+
         icon(g.icon)+'<span>'+g.title+'</span>'+(!pick?'<small>'+(book.scores[g.id]===undefined?'未有紀錄':book.scores[g.id]+' 分')+'</small>':'')+'</'+el+'>';
     }).join('')+'</div>';
   }
@@ -194,8 +195,9 @@
       gameTiles(false)+'<p class="subtle">'+(storageOK?'呢部機會記低你每關嘅最高分。':'瀏覽器未能儲存，今次關閉遊戲後紀錄會消失。')+'</p>',
       {back:'home',wide:true});
   }
-  function keyGuide(mask=Recess.LEFT|Recess.RIGHT|Recess.UP|Recess.DOWN|Recess.ACTION|Recess.TRICK) {
+  function keyGuide(mask=Recess.LEFT|Recess.RIGHT|Recess.UP|Recess.DOWN|Recess.ACTION|Recess.TRICK,quiz=false) {
     if(touch.matches) return '';
+    if(quiz) return '<p class="subtle">鍵盤：A／←、空白、D／→　手掣：←、A 掣、→</p>';
     const bits=Controls.layout(mask),keys=Controls.labels;
     const seat='<b>'+(mySeat()+1)+'P</b>';
     if(mask&Recess.DOWN) {
@@ -230,7 +232,7 @@
   }
   function brief(previous) {
     const info=net?.room;
-    const id=info?info.game:series[turn],g=instructions(catalog.find(game=>game.id===id));
+    const id=info?info.game:series[turn],g=instructions((info?catalog:practiceCatalog).find(game=>game.id===id));
     const heading=isPractice?'自由練習':'第 '+(turn+1)+' / '+(info?info.total:series.length)+' 關';
     const ready=info?.ready[net.seat];
     const readyCount=info?.ready.filter(Boolean).length;
@@ -252,16 +254,18 @@
     if(g.keys&Recess.ACTION) keys.push('★ '+g.action);
     panel('brief',heading,'<div class="intro-heading">'+icon(g.icon)+'<h3>'+g.title+'</h3></div>'+
       '<div class="brief-rules"><p>'+g.rule+'</p><p>'+g.tip+'</p>'+prankGuide(g)+'</div>'+
-      (overlayPad(g)?Phone.preference(g,leftHand):'<div class="instructions">'+keys.join('　·　')+'</div>')+keyGuide(g.keys)+
+      (overlayPad(g)?Phone.preference(g,leftHand):g.quiz?'':'<div class="instructions">'+keys.join('　·　')+'</div>')+keyGuide(g.keys,g.quiz)+
       (info?'<p class="ready-line" role="status">'+(info.rematch?'房主斷咗線，今關重玩，保留之前嘅星星。<br>':'')+
         '<span>'+status+'</span></p>':
       touch.matches?'<p class="subtle">'+(g.glide?'可以一路推搖桿，一路撳「飛高」。':
         g.steer?'輕推慢行，推盡全速，放手就停。':'金黃色「你」就係自己。')+'</p>':
-      '<p class="subtle">亦可以用 '+(g.keys&Recess.UP?'方向鍵同空白鍵':g.keys&Recess.DOWN?'← ↓ → 同空白鍵':'← → 同空白鍵')+(g.prank?(g.keys&Recess.DOWN?'，E 整蠱／擋招':'，↓ 整蠱／擋招'):'')+'</p>')+
+      g.quiz?'':'<p class="subtle">亦可以用 '+(g.keys&Recess.UP?'方向鍵同空白鍵':g.keys&Recess.DOWN?'← ↓ → 同空白鍵':'← → 同空白鍵')+(g.prank?(g.keys&Recess.DOWN?'，E 整蠱／擋招':'，↓ 整蠱／擋招'):'')+'</p>')+
       '<div class="actions">'+cta+'</div>',
       {back:net?'exit-room':'return-brief',start:help?.actions?'.actions button:enabled':''});
   }
   function pad(i,g,overlay) {
+    if(g.quiz) return '<div class="pad quiz-pad seat-'+i+'">'+[Recess.LEFT,Recess.ACTION,Recess.RIGHT].map((bit,j)=>
+      '<button type="button" class="pad-key" data-bit="'+bit+'" aria-label="揀 '+['A','B','C'][j]+'">'+['A','B','C'][j]+'</button>').join('')+'</div>';
     const map=Controls.labels;
     const analog=overlay && g.steer;
     const answers=overlay && Phone.answers(g);
@@ -287,36 +291,41 @@
   }
   function showField() {
     const g=round.game;
-    const overlay=overlayPad(g);
-    elapsed=0;carry=0;clearControls();stage='countdown';
+    const overlay=overlayPad(g) && !g.quiz;
+    hub.quiz=!!g.quiz;
+    elapsed=0;carry=0;clearControls(g.quiz);stage='countdown';
     scoreSpeech.reset(round.players[mySeat()].score);
     shade.hidden=home.hidden=$('tools').hidden=true;
     match.inert=false;match.hidden=false;
     const moveHint=g.keys&Recess.UP?(overlay?'360° 搖桿':'上下左右')+'　':g.keys&Recess.DOWN?g.moveLabel+'　':g.keys&Recess.LEFT?'左右 ＋ ':'';
     const hint=moveHint+'★ '+g.action+(g.prank?'　整 · '+g.prank.name:'');
-    const clock=g.bombs || g.sets?'<div class="timer '+(g.bombs?'bombs':'sets')+'"><span>'+(g.bombs?'炸彈':'組別')+'</span><strong id="time">'+(round.index+1)+'/'+(g.bombs||g.sets)+'</strong></div>':
+    const clock=g.quiz?'<div class="timer"><strong id="time">8 秒</strong></div>':g.bombs || g.sets?'<div class="timer '+(g.bombs?'bombs':'sets')+'"><span>'+(g.bombs?'炸彈':'組別')+'</span><strong id="time">'+(round.index+1)+'/'+(g.bombs||g.sets)+'</strong></div>':
       '<div class="timer"><span>時間</span><strong id="time">'+Math.ceil(g.seconds)+'</strong></div>';
     const players=round.players.map((p,i)=>'<div class="score seat-'+i+(mySeat()===i?' mine':'')+'">'+avatar(i)+
       '<div><span id="tag-'+i+'">'+scoreTag(p)+'</span><strong id="score-'+i+'">0</strong></div></div>').join('');
-    match.innerHTML='<div class="console'+(overlay?' touch-console personal':'')+'">'+
+    match.innerHTML='<div class="console'+(g.quiz?' quiz-console':overlay?' touch-console personal':'')+'"'+(g.theme?' data-theme="'+g.theme+'"':'')+'>'+
       '<div class="match-tools"><div class="caption">'+icon(g.icon)+'<h2>'+g.title+'</h2><span>'+(isPractice?'練習':(turn+1)+' / '+(net?net.room.total:series.length))+'</span></div>'+
       '<div class="utilities"><button type="button" id="game-sound" class="utility" data-act="sound" aria-label="靜音"></button>'+
       '<button type="button" class="utility" id="pause" data-act="pause" aria-label="'+(net?'離開房間':'暫停')+'">'+icon(net?'back':'pause')+'</button></div></div>'+
       '<div class="screen"><div class="score-strip">'+players+clock+'</div>'+
-      '<div class="field"><canvas id="field" width="384" height="216" role="img" aria-label="'+g.title+'遊戲畫面"></canvas><div id="count" role="status">3</div>'+
+      '<div class="field">'+(g.quiz?'<div id="field" class="quiz-board"></div>':
+        '<canvas id="field" width="384" height="216" role="img" aria-label="'+g.title+'遊戲畫面"></canvas>')+'<div id="count" role="status">3</div>'+
       (net?.direct?'<div id="host-status" role="status" hidden></div>':'')+'</div>'+
-      (overlay?Phone.markup(g):'')+'</div>'+
+      (g.quiz?'<div class="quiz-guide"></div>':overlay?Phone.markup(g):'')+'</div>'+
       '<div class="playbar'+(overlay?' overlay':g.keys&Recess.DOWN?' beach-bar':'')+'">'+
-      (overlay?'':'<div class="play-hint">'+hint+'</div>')+'<div id="pads" class="pads">'+pad(mySeat(),g,overlay)+'</div></div></div>';
+      (overlay||g.quiz?'':'<div class="play-hint">'+hint+'</div>')+'<div id="pads" class="pads">'+pad(mySeat(),g,overlay)+'</div></div></div>';
     padKeys.length=0;
     for(const el of match.querySelectorAll('[data-bit]')) padKeys.push({el,bit:Number(el.dataset.bit)});
     decorate(match);soundIcon();
     phoneGuide=overlay?Phone.attach(match,mySeat(),leftHand):null;
     phoneGuide?.(round);
-    renderer=new Arena.Screen($('field'),round,settings.order,mySeat());
-    renderer.draw(round);
+    renderer=g.quiz?quizBoard($('field'),$('time')):new Arena.Screen($('field'),round,settings.order,mySeat());
+    drawBoard();
     $('announcer').textContent=g.title+'。'+instructions(g).rule;
     if(!net) Sound.effect('count');
+  }
+  function drawBoard() {
+    renderer.draw(round.game.quiz?Recess.quizView(round):round);
   }
   function updateScoreSpeech(now) {
     const p=round.players[mySeat()];
@@ -325,7 +334,7 @@
       scoreSpeech.reset(p.score);
       return;
     }
-    const chalk=round.id==='memory' || round.id==='math';
+    const chalk=round.game.quiz || round.id==='memory' || round.id==='math';
     const lights=round.id==='lights' && round.phase!=='green';
     const beach=round.id==='shells' && ((round.tide && round.tick<=round.tide.crest) ||
       round.throws.some(ball=>ball.to===p.i));
@@ -362,7 +371,7 @@
   function paintStatus() {
     const count=round.game.bombs||round.game.sets;
     const label=count?(round.index+1)+'/'+count:String(Math.ceil(round.remaining));
-    if($('time').textContent!==label) {
+    if(!round.game.quiz && $('time').textContent!==label) {
       $('time').textContent=label;$('time').parentNode.classList.toggle('low',!count && round.remaining<=5);
     }
     for(const p of round.players) {
@@ -399,11 +408,11 @@
   }
   function paused() {
     const g=instructions(round.game);
-    panel('paused','暫停中','<div class="copy"><p>'+g.rule+'</p><p>'+g.tip+'</p>'+prankGuide(g)+'</div>'+keyGuide(g.keys)+
+    panel('paused','暫停中','<div class="copy"><p>'+g.rule+'</p><p>'+g.tip+'</p>'+prankGuide(g)+'</div>'+keyGuide(g.keys,g.quiz)+
       '<div class="actions">'+button('resume','繼續玩','primary','start')+button('leave','離開比賽')+'</div>',{over:true});
   }
   function resume() {
-    clearControls();stage=wasPlaying;match.inert=false;shade.hidden=true;carry=0;
+    clearControls(round.game.quiz);stage=wasPlaying;match.inert=false;shade.hidden=true;carry=0;
     scoreSpeech.reset(round.players[mySeat()].score);
     lastFrame=performance.now();Sound.effect('go');
   }
@@ -431,7 +440,7 @@
     const next=isPractice?button('launch','再玩一次','primary','start')+button('pick','揀另一關'):
       button(end?'final':'next',text,'primary','start');
     panel('result',isPractice?'練習成績':'第 '+(turn+1)+' 關成績',
-      '<div class="intro-heading small">'+icon(round.game.icon)+'<h3>'+round.game.title+'</h3></div>'+
+      '<div class="intro-heading small'+(round.game.quiz?' quiz-result-title':'')+'">'+icon(round.game.icon)+'<h3>'+round.game.title+'</h3></div>'+
       lines+'<div class="actions">'+next+'</div>'+(isPractice?'<button class="text-btn" data-act="home">返回主選單</button>':''));
     $('announcer').textContent=round.game.title+'完成。'+scores.map((n,i)=>(i+1)+'P '+n+' 分').join('，');
   }
@@ -700,7 +709,7 @@
     const columns=grid?getComputedStyle(grid).gridTemplateColumns.split(' ').length:1;
     const step=stage==='pick' && (code==='ArrowDown'||code==='ArrowUp') && i>0?columns:1;
     let j=(i+(forward?step:-step)+buttons.length)%buttons.length;
-    if(stage==='pick' && i>0 && step>1) j=1+(i-1+(forward?step:catalog.length-step))%catalog.length;
+    if(stage==='pick' && i>0 && step>1) j=1+(i-1+(forward?step:practiceCatalog.length-step))%practiceCatalog.length;
     focus(buttons[j]);Sound.effect('move');
   }
   document.addEventListener('keydown',e=>{
@@ -748,6 +757,12 @@
     unlockSound(e);
     const el=e.target.closest('button[data-act]');
     if(el && !el.disabled) act(el.dataset.act,el);
+    // Keyboard and assistive activation produce a click without a pointer edge.
+    const choice=e.detail===0 && isInGame() && round.game.quiz && e.target.closest('.quiz-pad [data-bit]');
+    if(choice) {
+      hub.set('quiz-activate',Number(choice.dataset.bit));
+      hub.release('quiz-activate');
+    }
   });
   function drawStick(el,stick) {
     const [x,y]=stick||[0,0];
@@ -851,7 +866,8 @@
       const n=3-Math.floor(elapsed/.66);
       if(elapsed>=2.26) {
         // Preserve held directions but discard early taps before the first cue.
-        hub.scan();stage='play';$('count').hidden=true;
+        if(round.game.quiz) clearControls(true);else hub.scan();
+        stage='play';$('count').hidden=true;
       } else if(n<=0) {
         if($('count').textContent!=='開始！') {
           $('count').textContent='開始！';Sound.effect('start');
@@ -872,7 +888,7 @@
       Sound.announce(round.signals,1);
       if(round.done) break;
     }
-    renderer.draw(round);paintStatus();
+    drawBoard();paintStatus();
     if(round.done) finishRound();
   }
   function frame(now) {

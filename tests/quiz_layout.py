@@ -1,0 +1,195 @@
+"""Measure every quiz card in Chromium and capture controlled reveal states."""
+import json
+import os
+
+from playwright.sync_api import sync_playwright
+
+from browser_smoke import click, make_page
+from quiz_play import PAGES, check_fonts, check_layout, enter, snapshot
+
+SIZES = ((320, 480), (568, 320))
+
+# Render controlled public states through the same board used in practice.
+SWEEP = """() => {
+    const root=document.querySelector('.quiz-board');
+    const renderer=quizBoard(root,document.querySelector('#time'));
+    const board=document.querySelector('.quiz-console');
+    const buttons=[...document.querySelectorAll('.quiz-pad button')];
+    const prompt=root.querySelector('.quiz-question');
+    const punchline=root.querySelector('.quiz-punchline');
+    const cards=[...root.querySelectorAll('.quiz-card span')];
+    const seats=[...root.querySelectorAll('.quiz-seats > div')];
+    const guide=document.querySelector('.quiz-guide');
+    const faults=[];
+    const maxima={clueLines:0,revealLines:0,optionLines:0};
+    let longest;
+    const within=(outer,r)=>r.left>=outer.left-1 && r.top>=outer.top-1 &&
+        r.right<=outer.right+1 && r.bottom<=outer.bottom+1;
+    const report=(id,what,detail)=>{if(faults.length<12) faults.push({id,what,detail});};
+    const measure=(el,container,id,what)=>{
+        const range=document.createRange();
+        range.selectNodeContents(el);
+        const rows=[...range.getClientRects()].filter(r=>r.width>0);
+        const lines=new Set(rows.map(r=>Math.round(r.top))).size;
+        const rect=el.getBoundingClientRect();
+        if(!el.textContent || !lines || lines>2 ||
+            !getComputedStyle(el).fontFamily.includes('Recess') ||
+            el.scrollWidth>el.clientWidth+1 ||
+            rows.some(r=>!within(rect,r) || !within(container,r))) report(id,what,{lines,text:el.textContent});
+        return {lines,width:rows.reduce((total,r)=>total+r.width,0)};
+    };
+    const check=(id,reveal)=>{
+        const outer=board.getBoundingClientRect();
+        const field=root.getBoundingClientRect();
+        const screen={left:0,top:0,right:innerWidth,bottom:innerHeight};
+        const targets=buttons.map(b=>b.getBoundingClientRect());
+        if(!within(screen,outer) || !within(outer,field) ||
+            !within(outer,guide.getBoundingClientRect()) ||
+            targets.some((r,i)=>r.width<44 || r.height<44 || !within(outer,r) ||
+                !buttons[i].contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))) ||
+            targets.some((r,i)=>i && r.left<targets[i-1].right-1)) report(id,'board or controls',{height:outer.height});
+        const clue=measure(prompt,field,id,'clue');
+        maxima.clueLines=Math.max(maxima.clueLines,clue.lines);
+        for(const option of cards) {
+            const size=measure(option,option.closest('.quiz-card').getBoundingClientRect(),id,'card');
+            maxima.optionLines=Math.max(maxima.optionLines,size.lines);
+        }
+        if(!reveal) return clue;
+        const line=measure(punchline,field,id,'punchline');
+        maxima.revealLines=Math.max(maxima.revealLines,line.lines);
+        if(seats.some(seat=>seat.scrollWidth>seat.clientWidth+1 ||
+             !within(field,seat.getBoundingClientRect()) ||
+             !within(seat.getBoundingClientRect(),seat.querySelector('.quiz-face').getBoundingClientRect())))
+            report(id,'reactions');
+        return clue;
+    };
+    for(const [id,text,options,key,joke] of cantoneseQuiz.bank) {
+        for(let offset=0;offset<3;offset++) {
+            const order=[0,1,2].map(i=>(i+offset)%3);
+            const right=order.indexOf(key);
+            const wrong=(right+1)%3;
+            const state={id,index:0,count:10,prompt:text,options:order.map(i=>options[i]),
+                phase:'answer',left:480,ready:[true,true,false,true]};
+            renderer.draw(state);
+            if(root.hasAttribute('data-outcome') || root.querySelector('[data-reaction], .quiz-card.correct') ||
+                !punchline.hidden || punchline.textContent) report(id,'answer leaked');
+            const clue=check(id,false);
+            if(!longest || clue.width>longest.width) longest={id,width:clue.width};
+            renderer.draw({...state,phase:'reveal',reveal:{correct:right,punchline:joke,
+                outcome:'sole',picks:[right,wrong,null,wrong],gains:[150,0,0,0]}});
+            if(cards[right].parentNode.classList.contains('correct')===false ||
+                seats.map(e=>e.dataset.reaction).join()!=='correct,puzzled,timeout,puzzled')
+                report(id,'incorrect reaction');
+            check(id,true);
+        }
+    }
+    return {faults,maxima,longest,entries:cantoneseQuiz.bank.length};
+}"""
+
+# Use the game engine to resolve these rather than assigning CSS classes
+# in the fixture. The UI shares this renderer with the playable quiz.
+REACTION = """([id,kind]) => {
+    const s=Recess.create('quizZh',{humans:4,seed:52});
+    const [,prompt,options,correct,punchline]=cantoneseQuiz.bank.find(card=>card[0]===id);
+    const right=[1,4,2][correct],wrong=[1,4,2][(correct+1)%3];
+    s.deck[0]={id,prompt,options,correct,punchline};
+    const root=document.querySelector('.quiz-board');
+    const render=quizBoard(root,document.querySelector('#time'));
+    const picks={
+        long:[],sole:[right,wrong,wrong,wrong],
+        'all-wrong':[wrong,wrong,wrong,wrong],'all-timeout':[0,0,0,0],
+        partial:[wrong,0,wrong,0],mixed:[right,wrong,0,right]
+    }[kind];
+    if(kind!=='long') {
+        Recess.step(s,picks.map(pressed=>({pressed})));
+        while(s.phase!=='reveal') Recess.step(s);
+    }
+    const view=Recess.quizView(s);
+    render.draw(view);
+    return {
+        outcome:root.dataset.outcome,
+        faces:[...root.querySelectorAll('[data-reaction]')].map(e=>e.dataset.reaction),
+        guide:document.querySelector('.quiz-guide').textContent,
+        reveal:root.querySelector('.quiz-punchline').textContent
+    };
+}"""
+
+
+def layouts(browser, file, size, left, name):
+    page, errors = make_page(browser, file, *size, touch=True)
+    try:
+        enter(page, left)
+        check_layout(page)
+        check_fonts(page)
+        metrics = page.evaluate(SWEEP)
+        print(name, json.dumps(metrics), flush=True)
+        assert metrics["entries"] == 100 and not metrics["faults"], metrics
+        if left:
+            expected = {
+                "long": (None, [], "揀 A、B 或 C"),
+                "sole": ("sole", ["correct", "puzzled", "puzzled", "puzzled"], "得一位答啱"),
+                "all-wrong": ("all-wrong", ["puzzled"]*4, "全班估錯"),
+                "all-timeout": ("all-timeout", ["timeout"]*4, "四張白卷"),
+                "partial": ("mixed", ["puzzled", "timeout", "puzzled", "timeout"], "啱嘅係"),
+                "mixed": ("mixed", ["correct", "puzzled", "timeout", "correct"], "啱嘅係"),
+            }
+            for kind, (outcome, faces, cue) in expected.items():
+                shown = page.evaluate(REACTION, [metrics["longest"]["id"], kind])
+                assert (shown.get("outcome"), shown["faces"]) == (outcome, faces), (kind, shown)
+                assert cue in shown["guide"], (kind, shown)
+                assert bool(shown["reveal"]) == (kind != "long")
+                check_layout(page)
+                snapshot(page, f"{name}-{kind}")
+            cleared = page.evaluate(REACTION, [metrics["longest"]["id"], "long"])
+            assert not cleared["faces"] and cleared.get("outcome") is None and not cleared["reveal"]
+        assert not errors, errors
+    finally:
+        page.context.close()
+
+
+def reveal_sound(browser):
+    page, errors = make_page(browser, PAGES[1], 960, 640)
+    try:
+        page.evaluate("""() => {
+            const announce=Sound.announce,create=AudioContext.prototype.createOscillator;
+            let notes=0,collect=false;
+            window.quizCues=[];
+            AudioContext.prototype.createOscillator=function(){
+                if(collect) notes++;
+                return create.call(this);
+            };
+            Sound.announce=(events,humans)=>{
+                const cue=events.find(e=>e.type==='quiz-reveal');
+                if(!cue) return announce(events,humans);
+                collect=true;notes=0;
+                try {announce(events,humans);}
+                finally {collect=false;quizCues.push({outcome:cue.outcome,notes});}
+            };
+        }""")
+        enter(page, False)
+        page.wait_for_function("Sound.active()")
+        assert page.evaluate("quizCues") == []
+        page.evaluate("advance(8000)")
+        first = page.evaluate("quizCues")
+        assert len(first) == 1 and first[0]["notes"] > 0, first
+        click(page, "sound")
+        page.evaluate("advance(11500)")
+        cues = page.evaluate("quizCues")
+        assert len(cues) == 2 and cues[1]["notes"] == 0, cues
+        assert not errors, errors
+        print("One reveal cue per question. Muting scheduled no reveal oscillators.", flush=True)
+    finally:
+        page.context.close()
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+        try:
+            for revision, file in zip(("source", "standalone"), PAGES):
+                for width, height in SIZES:
+                    for left in (False, True):
+                        layouts(browser, file, (width, height), left, f"{revision}-{width}x{height}-{'left' if left else 'right'}")
+            reveal_sound(browser)
+        finally:
+            browser.close()

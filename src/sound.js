@@ -82,6 +82,15 @@ const Sound = (() => {
     for(const e of events) {
       if(e.seat>=humans) continue;
       switch(e.type) {
+        case 'quiz-reveal':
+          if(e.outcome==='all-timeout') {
+            tone(64,.09,0,.06,'triangle');tone(59,.19,.13,.06,'triangle');
+          } else if(e.outcome==='all-wrong') {
+            tone(59,.105,0,.09,'square',-3);tone(50,.21,.11,.095,'triangle',-8);
+          } else if(e.outcome==='sole') {
+            tone(76,.11,0,.09,'triangle');tone(81,.12,.085,.08,'triangle');tone(88,.2,.17,.075,'triangle');
+          } else tone(76,.14,0,.078,'triangle',4);
+          break;
         case 'entry': tone(72,.065,0,.075,'triangle');break;
         case 'cue': tone(76,.15,0,.11,'triangle');break;
         case 'pickup': tone(72,.1);tone(79,.17,.06,.08,'triangle');break;

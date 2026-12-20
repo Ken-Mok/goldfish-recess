@@ -10,8 +10,9 @@ from playwright.sync_api import sync_playwright
 from browser_smoke import make_page, mute, click, fits, stick_point
 
 
-def playthrough(browser, shots=None):
-    page,errors=make_page(browser,"index.html",390,844,touch=True)
+def playthrough(browser, shots=None, bundle=False):
+    file="dist/goldfish-recess.html" if bundle else "index.html"
+    page,errors=make_page(browser,file,390,844,touch=True)
     mute(page)
     page.add_script_tag(content=Path(__file__).with_name("player.js").read_text())
     page.evaluate("""() => {
@@ -126,6 +127,7 @@ def beach_touch(browser):
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--webkit",action="store_true")
+    parser.add_argument("--bundle",action="store_true",help="Play all rounds from the standalone build")
     args=parser.parse_args()
     with sync_playwright() as pw:
         if args.webkit:
@@ -134,7 +136,7 @@ if __name__=="__main__":
             browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         try:
             path=os.environ.get("PLAY_SHOTS")
-            playthrough(browser,Path(path) if path else None)
+            playthrough(browser,Path(path) if path else None,args.bundle)
             beach_touch(browser)
         finally:
             browser.close()
