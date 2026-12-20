@@ -61,7 +61,7 @@ In a full direct room, the host sends a board update to each of three guests. Ea
 
 Choose **一個人玩** and pick your classmate and computer difficulty. Start a party of 3, 5, 9 or 15 rounds, or use **自由練習** to choose and replay one mini-game. Both options work offline. You can also [build a self-contained offline file](#build-and-verify).
 
-**爆笑中文版**, **爆笑英文版** and **爆笑常識版** are practice-only quizzes. Each draws ten questions from its own bank of 100 and saves a separate personal best. Choose A, B or C within eight seconds, then read the 3.2-second reveal. The English edition explains its English wordplay in Cantonese. The Facts edition explains each answer before its Cantonese gag. A single correct player gets the spotlight. [Facts editorial references](docs/facts-quiz-sources.md)
+**爆笑中文版**, **爆笑英文版** and **爆笑常識版** are quizzes you can play in **自由練習** or select as a single room game under **指定一關**. Random parties still use the original 15 games. Each quiz draws ten questions from its own bank of 100 and saves a separate personal best. Choose A, B or C within eight seconds, then read the 3.2-second reveal. The English edition explains its English wordplay in Cantonese. The Facts edition explains each answer before its Cantonese gag. A single correct player gets the spotlight. Room screens show who has locked a choice, then show the choices, answer and points at reveal. Use a trusted direct host. Every copy includes the offline question banks. [Facts editorial references](docs/facts-quiz-sources.md)
 
 Browsers [handle saved data for local files differently](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage#description). If your browser shows local storage in its developer tools, open the downloaded game, delete only the `goldfish-recess.v1` entry for that file and reload before playing again. This resets the record book and settings together.
 
@@ -206,6 +206,7 @@ For broader Chromium coverage, run these suites one at a time.
 .venv/bin/python tests/shared_yard.py
 .venv/bin/python tests/playthrough.py
 .venv/bin/python tests/direct_play.py
+.venv/bin/python tests/quiz_online.py http://127.0.0.1:46734/
 .venv/bin/python tests/host_visibility.py
 .venv/bin/python tests/screen_awake.py
 .venv/bin/python tests/online_touch.py

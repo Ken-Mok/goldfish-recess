@@ -100,7 +100,7 @@ class DirectPlay {
       if(!m) {
         // The room only needs selected ticks. Show the in-between step on
         // the host's own screen without sending it over any channel.
-        if(this.match.stage==='play') {
+        if(this.match.stage==='play' && !this.match.round.game.quiz) {
           const {round,run}=this.match;
           const view=RoundSync.frame(round,round.signals,this.seat);
           this.display({type:'frame',run,round:JSON.parse(JSON.stringify(view))});

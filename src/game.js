@@ -463,6 +463,7 @@ const Recess = (() => {
   const quizzes=[zh,en,facts].map(edition=>makeQuiz({choices,FPS,flag},edition));
   for(const quiz of quizzes) rules[quiz.game.id]=quiz;
   const practiceCatalog=[...catalog,...quizzes.map(quiz=>quiz.game)];
+  const roomCatalog=practiceCatalog;
   for(const game of catalog) tricks.register(game);
   const rounds=[3,5,9,catalog.length];
   function restoreRules(s) {
@@ -531,7 +532,8 @@ const Recess = (() => {
     });
     return changed?{...s,players}:null;
   }
-  return {SEATS,catalog,practiceCatalog,quizView:s=>rules[s.id].view(s),rounds,playlist,awards,ranks,addScores,create,step,stickKeys,motionView,random,DT,FPS,LEFT,RIGHT,ACTION,UP,DOWN,seatX,laneY,
+  return {SEATS,catalog,practiceCatalog,roomCatalog,quizView:s=>rules[s.id].view(s),
+    quizTakeover:(s,p)=>rules[s.id].takeover(s,p),rounds,playlist,awards,ranks,addScores,create,step,stickKeys,motionView,random,DT,FPS,LEFT,RIGHT,ACTION,UP,DOWN,seatX,laneY,
     TRICK,TRICK_TICKS,RECHARGE_TICKS,PIE_RADIUS,restoreRules,canTrick:tricks.ready};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=Recess;

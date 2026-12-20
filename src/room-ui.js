@@ -1,7 +1,7 @@
 'use strict';
 // Room panels only interpolate the server's six-character code and fixed game labels.
 function roomPanels({panel,button,icon,avatar,descriptions,decorate,focus}) {
-  const {catalog,rounds}=Recess;
+  const {roomCatalog,rounds}=Recess;
   const {names,uniforms}=Classmates;
   const messages={
     invalid:'房號係 6 個英文字母或數字，請再睇清楚。',
@@ -132,13 +132,13 @@ function roomPanels({panel,button,icon,avatar,descriptions,decorate,focus}) {
     let picker=play.querySelector('.room-options');
     if(!isHost) {
       if(picker) picker.outerHTML='<div class="instructions"></div>';
-      const label=options.game?catalog.find(g=>g.id===options.game).title:'隨機 '+options.count+' 關';
+      const label=options.game?roomCatalog.find(g=>g.id===options.game).title:'隨機 '+options.count+' 關';
       play.querySelector('.instructions').textContent=label+(n<4?'　·　電腦 '+descriptions[options.difficulty]:'');
       return;
     }
     if(!picker) {
       const games=rounds.map(count=>option(count,'隨機 '+count+' 關')).join('')+
-        '<optgroup label="指定一關">'+catalog.map(g=>option(g.id,g.title)).join('')+'</optgroup>';
+        '<optgroup label="指定一關">'+roomCatalog.map(g=>option(g.id,g.title)).join('')+'</optgroup>';
       const levels=descriptions.map((d,i)=>option(i,d)).join('');
       play.querySelector('.instructions').outerHTML='<div class="room-options">'+
         '<label>玩法<select id="room-game">'+games+'</select></label>'+

@@ -151,21 +151,6 @@ test('the last answer tick can score and a later correct seat misses the speed b
   assert.equal(view(s).left,192);
 });
 
-test('neither room mode can select the offline practice quizzes',()=>{
-  const {Lobby}=require('../server/rooms.js');
-  for(const mode of ['server','webrtc']) {
-    const packets=[],host={send:s=>packets.push(JSON.parse(s))};
-    const lobby=new Lobby();
-    lobby.message(host,{type:'create',mode});
-    for(const game of ['quizZh','quizEn','quizFacts']) {
-      lobby.message(host,{type:'configure',count:3,difficulty:1,game});
-      assert.deepEqual(packets.at(-1),{type:'error',code:'settings'});
-      assert.equal(host.room.options.game,'');
-    }
-    assert.equal(host.room.round,null);
-  }
-});
-
 test('the Chinese practice bank has 100 unique prompts and balanced source keys',()=>{
   const {bank}=require('../src/quiz-zh.js');
   assert.equal(bank.length,100);

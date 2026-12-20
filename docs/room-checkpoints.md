@@ -30,6 +30,8 @@ A server checkpoint retains the active round, both random streams and the room's
 
 In a direct room the browser host owns the running round, live data channels and any pending result. The coordinator checkpoint keeps the party and seat state. During a brief signaling gap, the same host can renew and submit its result. If the host simulation is lost, the remaining players replay the unfinished round and keep earlier stars. [Browser host](../src/direct.js) · [Guest-first coordinator recovery](../tests/regional.test.js#L122)
 
+Live server quiz saves keep the current deck, applied locks, streaks, clock and reveal, with the two private random streams. The replacement owner gives formerly connected players the usual 1.5-second simulation grace to rejoin. A quiz rejoin sends the current public phase with no replayed sound. Unsent votes still belong to a live connection and can be dropped with it. A direct host's private deck stays in that browser.
+
 ## Mixed workers and rollback
 
 | Writer | Reader | Verified scope |
@@ -41,7 +43,7 @@ In a direct room the browser host owns the running round, live data channels and
 
 Reading a checkpoint is only one part of compatibility. A worker with an older socket can relay messages from a newer owner. The 2.0.0 proxy treats every frame as optional when sending to its browser. A current owner stores important memory and maths updates in the mailbox's acknowledged list, leaving routine animation in the replaceable frame slot. A local mixed-version check lost a memory reveal through the older proxy under simulated socket backpressure. The same check with current workers delivered the reveal. [Older relay](https://github.com/Ken-Mok/goldfish-recess/blob/a361d9f59c78899e590137926e95250390e6fd23/server/regional.js#L195) · [Current backpressure fixture](../tests/regional.test.js#L81)
 
-Check new game IDs in the active round, the saved playlist and any selected game. Restoring a live round fails when the reader cannot resolve its ID to a catalogue game, and starting a queued game also requires that ID. Delay writing new IDs until the workers and clients that may encounter them can handle them, including the intended rollback version, or isolate those rooms. Unknown field layouts and untested older or newer readers are outside the supported formats above. [Round creation and restore](../src/game.js)
+Check new game IDs in the active round, the saved playlist and any selected game. Restoring a live round fails when the reader cannot resolve its ID to a catalogue game, and starting a queued game also requires that ID. Workers from before online quizzes cannot restore a live quiz checkpoint. Before a release or rollback, give mixed workers and clients a compatible reader, or wait for quiz rooms to finish and isolate incompatible rooms as needed. Unknown field layouts and untested older or newer readers are outside the supported formats above. [Round creation and restore](../src/game.js)
 
 ## Release checklist
 

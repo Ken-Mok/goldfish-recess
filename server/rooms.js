@@ -4,7 +4,7 @@ const {randomBytes, randomInt} = require('node:crypto');
 const Game = require('../src/game.js');
 const RoundSync = require('../src/round.js');
 const {frame,COUNTDOWN}=RoundSync;
-const {SEATS, catalog, rounds, FPS} = Game;
+const {SEATS, roomCatalog, rounds, FPS} = Game;
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const REJOIN_MS=45_000;
 // An already-open data channel can outlive the Vercel socket coordinating
@@ -100,7 +100,7 @@ class Room {
       links:direct?this.slots.map((s,i)=>!this.present(s)?null:i===this.host && s.link!=='unsupported'?'ready':s.link):undefined,
       members,assisted:this.assisted,partyAssisted:this.partyAssisted,ready:this.ready,options:this.options,run:this.run,turn:this.turn,
       total:this.games.length,game:this.games[this.turn],scores:this.scores,stars:this.stars,
-      countdown:this.countdown,round:active?frame(this.round):undefined});
+      countdown:this.countdown,round:active?frame(this.round,[],undefined,this.stage==='countdown'):undefined});
   }
   syncSeats(replacedHost=false) {
     const previous=this.host;
@@ -158,7 +158,7 @@ class Room {
       if(this.stage==='play') slot.resumeByTick=this.round.tick+RoundSync.RECONNECT_TICKS;
       slot.pressed=slot.held=0;
       slot.stick=slot.flick=null;
-      slot.taps=null;
+      slot.taps=slot.vote=null;
     }
     this.ready[index]=false;
     this.syncSeats();
@@ -175,7 +175,7 @@ class Room {
     for(const slot of this.slots) if(slot) {
       slot.held=slot.pressed=0;
       delete slot.resumeByTick;
-      slot.stick=slot.flick=slot.taps=null;
+      slot.stick=slot.flick=slot.taps=slot.vote=null;
     }
   }
   checkReady() {
@@ -236,7 +236,7 @@ class Room {
       if(type==='configure' && this.stage==='lobby') {
         const {count,difficulty,game}=message;
         if(!rounds.includes(count) || ![0,1,2].includes(difficulty) ||
-          !(game==='' || catalog.some(g=>g.id===game))) return problem(client,'settings');
+          !(game==='' || roomCatalog.some(g=>g.id===game))) return problem(client,'settings');
         this.options={count,difficulty,game};
       } else if(type==='start' && this.stage==='lobby') {
         if(this.online()<2) return problem(client,'alone');
@@ -291,7 +291,13 @@ class Room {
     room.ready=seats(false);
     if(room.round) {
       const r=room.round;
-      r.game=catalog.find(g=>g.id===r.id);
+      r.game=roomCatalog.find(g=>g.id===r.id);
+      if(r.game.quiz && room.stage==='play') {
+        // Worker replacement disconnects the saved live clients together.
+        // Give those seats the usual control-free rejoin window.
+        for(const [i,slot] of room.slots.entries()) if(slot && !state.slots[i].expires)
+          slot.resumeByTick=r.tick+RoundSync.RECONNECT_TICKS;
+      }
       // A renewal can pick up a checkpoint from the previous deployment.
       // Preserve scores and the holder, discard the former fixed fuse.
       if(r.game.bombs && r.phaseTick===undefined) {

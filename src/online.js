@@ -171,8 +171,13 @@ const Online = (() => {
       if(packet.type==='ready') this.readyRun=packet.run;
       if(this.socket?.readyState===WebSocket.OPEN) this.socket.send(JSON.stringify(packet));
     }
+    quizControl({taps}) {
+      const room=this.room,quiz=room?.round?.quiz;
+      if(room?.stage!=='play' || room.paused || quiz?.phase!=='answer' || quiz.ready[this.seat] || !taps.length) return;
+      this.send({type:'input',run:room.run,question:quiz.index,taps});
+    }
     control({held,pressed,stick},now) {
-      if(this.room?.stage!=='play' || this.room.paused) return;
+      if(this.room?.stage!=='play' || this.room.paused || this.room.round?.quiz) return;
       const old=this.stick;
       const moved=old?.[0]!==stick?.[0] || old?.[1]!==stick?.[1];
       const age=now-this.lastInput;
