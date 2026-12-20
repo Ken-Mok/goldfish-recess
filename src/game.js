@@ -127,7 +127,7 @@ const Recess = (() => {
     return s;
   }
   const beach=typeof module==='undefined'?beachGame:require('./beach.js');
-  const shells=beach({LEFT,RIGHT,UP,DOWN,ACTION,FPS,DT,clamp,score,aiDelay,steer});
+  const shells=beach({yard,UP,DOWN,ACTION,DT,clamp,score,aiDelay,steer});
   const playground=typeof module==='undefined'?playgroundGames:require('./playground.js');
   const {buns,hurdles,flight}=playground({yard,aiDelay,score,steer,DOWN,ACTION,DT});
   // Budget whole ticks for four complete races. A late green never gets

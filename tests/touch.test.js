@@ -108,6 +108,36 @@ test('a shallow analog angle and pressure are preserved without a diagonal speed
   }
 });
 
+test('a seeded beach and field trace preserves pressure, heading and prediction at a corner',()=>{
+  const {motionView}=require('../src/game.js');
+  for(const [id,x,y,left,top] of [
+    ['shells',55.00121933088197,138.0321140024513,16,76],
+    ['buns',55.96690475583119,135.93309524416884,17,78]
+  ]) {
+    const s=create(id,{humans:4,seed:117}),p=s.players[0];
+    const move=(n,held,stick)=>{for(let i=0;i<n;i++) step(s,[{held,stick,pressed:0}]);};
+    move(5,RIGHT|UP,[30,-40]);
+    assert.deepEqual([p.dir,p.dy],[.3,-.4]);
+    // A full diagonal rounds just outside the circle in integer percentages.
+    move(3,RIGHT|UP,[71,-71]);
+    const diagonal=id==='shells'?71/Math.hypot(71,71):.71/Math.hypot(.71,.71);
+    assert.deepEqual([p.x,p.y,p.dir,p.dy],[x,y,diagonal,-diagonal]);
+    assert.equal(motionView(s,0,LEFT|DOWN),null);
+    move(4,LEFT|DOWN);
+    const key=id==='shells'?1:1/Math.SQRT2;
+    assert.deepEqual([p.dir,p.dy,p.lastDir],[-key,key,-key]);
+    const preview=motionView(s,0,LEFT|DOWN).players[0];
+    move(1,LEFT|DOWN);
+    assert.deepEqual([p.x,p.y],[preview.x,preview.y]);
+    assert.equal(motionView(s,0,0),null);
+    move(1,0);
+    assert.deepEqual([p.x,p.y,p.dir,p.dy,p.lastDir],[preview.x,preview.y,0,0,-key]);
+    move(60,LEFT|UP);
+    assert.deepEqual([p.x,p.y],[left,top]);
+    assert.equal(motionView(s,0,LEFT|UP),null);
+  }
+});
+
 test('a circular thumbstick centres quietly, tracks every angle and allows a second finger to act',()=>{
   const box={left:0,top:0,width:200,height:200};
   const pad=new Stick(box,axes);

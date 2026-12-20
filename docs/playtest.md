@@ -24,7 +24,7 @@ The eleven redesigned contests use the same space for every seat. The beach alre
 
 ## What the checks exercise
 
-- [Solo play](../tests/browser_smoke.py) checks the two menu choices, one controller and three computer classmates across a 15-round party. It also checks that the computer's score cannot replace a personal best. The phone tests verify that old records, mute and hand preferences survive a reload with a single controller.
+- [Solo play](../tests/browser_smoke.py) checks the two menu choices, one controller and three computer classmates across a 15-round party. It also checks that the computer's score cannot replace a personal best. The phone tests verify that old records, mute and hand preferences survive a reload with a single controller. The [direct speed check](../tests/online_touch.py) holds D on one device and pushes the other player's touch stick to the right edge. Both devices must measure 116 field units per second on the beach and 125 in the balloon game. It checks confirmed positions across at least four ticks and verifies that both players stop steering on release.
 
 - [The scripted player](../tests/player.js) makes a decision every 100 ms using positions, prompts, warning signs and other visible cues. It competes against three Normal classmates on the same seeds as four simpler strategies. A tie for first counts as first. Run `node tests/player.js 16` for 1,200 rounds.
 - [The browser playthrough](../tests/playthrough.py) sends keyboard events and scores in each practice game. [The phone checks](../tests/touch_play.py) use independent contacts, hand swapping, rotation, rapid reversals and the shot meter. [Shared fields](../tests/shared_yard.py) checks personal markers in a crowd, at edges and across viewport changes.

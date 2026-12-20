@@ -8,11 +8,18 @@ function schoolYard({LEFT,RIGHT,UP,DOWN,ACTION,DT,clamp}) {
   function place(p,x,y) {
     Object.assign(p,{x,y,goal:x,goalY:y,dir:0,dy:0,speed:0,vy:0});
   }
+  function keyAxes(held) {
+    return [Number(!!(held&RIGHT))-Number(!!(held&LEFT)),
+      Number(!!(held&DOWN))-Number(!!(held&UP))];
+  }
   function direction(held,stick) {
-    const dx=stick?stick[0]/100:Number(!!(held&RIGHT))-Number(!!(held&LEFT));
-    const dy=stick?stick[1]/100:Number(!!(held&DOWN))-Number(!!(held&UP));
+    const [dx,dy]=stick?[stick[0]/100,stick[1]/100]:keyAxes(held);
     const m=Math.max(1,Math.hypot(dx,dy));
     return [dx/m,dy/m];
+  }
+  function nextPosition(p,rate,[left,top,right,bottom]) {
+    return [clamp(p.x+(p.dir*rate+p.speed)*DT,left,right),
+      clamp(p.y+(p.dy*rate+p.vy)*DT,top,bottom)];
   }
   function walk(p,held,stick,s) {
     const {bounds:[left,top,right,bottom],glide}=s.game;
@@ -23,8 +30,7 @@ function schoolYard({LEFT,RIGHT,UP,DOWN,ACTION,DT,clamp}) {
     const rate=p.pace??s.game.speed;
     // Gravity acts on lift alone. A dive adds speed for this step only.
     if(glide) p.vy=Math.min(glide.fallSpeed,p.vy+glide.gravity*DT);
-    let x=clamp(p.x+(p.dir*rate+p.speed)*DT,left,right);
-    let y=clamp(p.y+(p.dy*rate+p.vy)*DT,top,bottom);
+    let [x,y]=nextPosition(p,rate,s.game.bounds);
     // Slide along the edge of the pier, including on a diagonal at a corner.
     if(s.game.pond) {
       const [l,t,r,b]=s.game.pond;
@@ -80,6 +86,6 @@ function schoolYard({LEFT,RIGHT,UP,DOWN,ACTION,DT,clamp}) {
     const h=Math.abs(x)<r?0:x<0?LEFT:RIGHT,v=Math.abs(y)<r?0:y<0?UP:DOWN;
     return {pressed,held:h|v|pressed};
   }
-  return {field,place,direction,walk,move,distance,closest,claim,push,seek};
+  return {field,place,keyAxes,direction,nextPosition,walk,move,distance,closest,claim,push,seek};
 }
 if(typeof module!=='undefined' && module.exports) module.exports=schoolYard;

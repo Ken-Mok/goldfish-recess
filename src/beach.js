@@ -1,9 +1,10 @@
 // Positions refer to the player's feet, increasing toward the dry sand.
 function beachGame(rules) {
   'use strict';
-  const {LEFT,RIGHT,UP,DOWN,ACTION,FPS,DT,clamp,score,aiDelay,steer}=rules;
-  const near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const {yard,UP,DOWN,ACTION,DT,clamp,score,aiDelay,steer}=rules;
+  const near=yard.distance;
   const top=76,bottom=199,speed=116;
+  const bounds=[16,top,368,bottom];
   function init(s) {
     s.objects=[];s.next=.6;
     s.balls=[[96,111],[288,111],[192,185]].map(([x,y])=>({x,y,ready:0}));
@@ -115,17 +116,15 @@ function beachGame(rules) {
   }
   function walk(p,held,stick) {
     p.wave=Math.max(0,p.wave-DT);
+    // Beach headings keep raw keyboard axes. Scale diagonal speed here,
+    // and normalise a stick in its original percentage units.
     if(stick) {
       const scale=Math.max(100,Math.hypot(stick[0],stick[1]));
       p.dir=stick[0]/scale;p.dy=stick[1]/scale;
-    } else {
-      p.dir=Number(!!(held&RIGHT))-Number(!!(held&LEFT));
-      p.dy=Number(!!(held&DOWN))-Number(!!(held&UP));
-    }
+    } else [p.dir,p.dy]=yard.keyAxes(held);
     if(p.dir) p.lastDir=p.dir;
     const v=!stick && p.dir && p.dy?speed*Math.SQRT1_2:speed;
-    p.x=clamp(p.x+DT*(p.dir*v+p.speed),16,368);
-    p.y=clamp(p.y+DT*(p.dy*v+p.vy),top,bottom);
+    [p.x,p.y]=yard.nextPosition(p,v,bounds);
     p.speed*=.915;p.vy*=.915;
   }
   function collect(s,o) {

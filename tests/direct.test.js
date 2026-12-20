@@ -900,6 +900,34 @@ test('only a local WebRTC host can sample every joystick update without sending 
   }
 });
 
+test('a direct guest moves equally with arrow keys and full stick through a reversal and release',()=>{
+  const {Hub,Stick,lookup}=require('../src/input.js');
+  for(const id of ['shells','buns']) {
+    const keyboard=directTabs(id,{count:4}),touch=directTabs(id,{count:4});
+    const {keys,steer}=keyboard.host.match.round.game;
+    const pad=new Stick({left:0,top:0,width:200,height:200},steer);
+    const arrows=new Hub(),thumb=new Hub();
+    const position=game=>{
+      const {x,y}=game.views[1].at(-1).round.players[1];
+      return [x,y];
+    };
+    keyboard.tick(136);touch.tick(136);
+    for(const [x,y] of [[1,0],[1,-1],[-1,1],[-1,0],[0,0]]) {
+      arrows.set('horizontal',x && lookup(x>0?'ArrowRight':'ArrowLeft',keys));
+      arrows.set('vertical',y && lookup(y>0?'ArrowDown':'ArrowUp',keys));
+      thumb.tilt(pad.move(100+80*x,100+80*y));
+      const before=position(keyboard);
+      for(const [game,hub] of [[keyboard,arrows],[touch,thumb]]) {
+        game.guest.input({type:'input',run:1,...hub.scan(false,steer)});
+        game.tick(2);
+      }
+      const after=position(keyboard);
+      assert.deepEqual(position(touch),after,id);
+      assert.deepEqual(after.map((v,i)=>Math.sign(v-before[i])),[x,y]);
+    }
+  }
+});
+
 test('four individual devices reproduce the reference simulation on every shared field',()=>{
   const game=require('../src/game.js'),{Hub}=require('../src/input.js');
   const {PeerRound,COUNTDOWN,frame}=require('../src/round.js');
