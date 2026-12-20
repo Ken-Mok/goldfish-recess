@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const $=id=>document.getElementById(id);
-  const {SEATS,practiceCatalog,roomCatalog,rounds}=Recess;
+  const {SEATS,catalog,rounds}=Recess;
   const {names,uniforms}=Classmates;
   const icon=Icons.html;
   const root=$('arcade'), home=$('home'), shade=$('shade'), dialog=$('dialog'), match=$('match');
@@ -61,7 +61,7 @@
       const safe=n=>Number.isSafeInteger(n)&&n>=0;
       if(safe(data.played)) book.played=data.played;
       if(safe(data.won)) book.won=Math.min(data.won,book.played);
-      for(const g of practiceCatalog) if(safe(data.scores?.[g.id])) book.scores[g.id]=data.scores[g.id];
+      for(const g of catalog) if(safe(data.scores?.[g.id])) book.scores[g.id]=data.scores[g.id];
       audio=data.audio!==false;
       leftHand=data.leftHand===true;
       save();
@@ -189,7 +189,7 @@
       {back:'home',start});
   }
   function gameTiles(pick) {
-    return '<div class="games-grid">'+practiceCatalog.map(g=>{
+    return '<div class="games-grid">'+catalog.map(g=>{
       const el=pick?'button':'div';
       return '<'+el+' class="tile" data-id="'+g.id+'" '+(g.theme?'data-theme="'+g.theme+'" ':'')+(pick?'type="button" data-act="choose"':'')+'>'+
         icon(g.icon)+'<span>'+g.title+'</span>'+(!pick?'<small>'+(book.scores[g.id]===undefined?'未有紀錄':book.scores[g.id]+' 分')+'</small>':'')+'</'+el+'>';
@@ -240,7 +240,7 @@
   }
   function brief(previous) {
     const info=net?.room;
-    const id=info?info.game:series[turn],g=instructions((info?roomCatalog:practiceCatalog).find(game=>game.id===id));
+    const id=info?info.game:series[turn],g=instructions(catalog.find(game=>game.id===id));
     const heading=isPractice?'自由練習':'第 '+(turn+1)+' / '+(info?info.total:series.length)+' 關';
     const ready=info?.ready[net.seat];
     const readyCount=info?.ready.filter(Boolean).length;
@@ -579,7 +579,7 @@
   }
   function networkFrame(state) {
     if(state.quiz?.phase==='answer' && round?.quiz?.index!==state.quiz.index) clearControls(true);
-    round=state;round.game=roomCatalog.find(g=>g.id===state.id);
+    round=state;round.game=catalog.find(g=>g.id===state.id);
     dirty=true;
     const sounds=state.signals.filter(s=>s.seat===undefined || s.seat===net.seat);
     const shown=state.patterns?.[net.seat]?.[state.display];
@@ -587,7 +587,7 @@
   }
   function onlineResult(info) {
     const {scores,game,run,code,host,total}=info;
-    const g=roomCatalog.find(entry=>entry.id===game);
+    const g=catalog.find(entry=>entry.id===game);
     const end=turn===total-1;
     roundPrizes=Recess.awards(scores);
     const key=code+'.'+run;
@@ -717,16 +717,24 @@
       target?.click();return;
     }
     if(!buttons.length) return;
+    if(stage==='records' && (code==='ArrowDown'||code==='ArrowUp')) {
+      dialog.scrollTop+=(code==='ArrowDown'?1:-1)*dialog.clientHeight*.6;
+      return;
+    }
     const forward=code==='ArrowRight'||code==='ArrowDown';
     if(i<0) {
       const fallback=scope.querySelector('.primary')||scope.querySelector('.tile')||buttons[0];
       i=buttons.indexOf(fallback);
     }
-    const grid=scope.querySelector('.games-grid');
-    const columns=grid?getComputedStyle(grid).gridTemplateColumns.split(' ').length:1;
-    const step=stage==='pick' && (code==='ArrowDown'||code==='ArrowUp') && i>0?columns:1;
-    let j=(i+(forward?step:-step)+buttons.length)%buttons.length;
-    if(stage==='pick' && i>0 && step>1) j=1+(i-1+(forward?step:practiceCatalog.length-step))%practiceCatalog.length;
+    let j=(i+(forward?1:-1)+buttons.length)%buttons.length;
+    const grid=stage==='pick' && selected?.closest('.games-grid');
+    if(grid && (code==='ArrowDown'||code==='ArrowUp')) {
+      const tiles=Array.from(grid.querySelectorAll('button'));
+      const columns=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+      const column=tiles.filter((_,n)=>n%columns===tiles.indexOf(selected)%columns);
+      const row=column.indexOf(selected);
+      j=buttons.indexOf(column[(row+(forward?1:-1)+column.length)%column.length]);
+    }
     focus(buttons[j]);Sound.effect('move');
   }
   document.addEventListener('keydown',e=>{

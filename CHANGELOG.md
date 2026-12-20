@@ -4,6 +4,7 @@
 
 Changes in the repository since the verified 2.0.0 release. The [main ZIP](https://github.com/Ken-Mok/goldfish-recess/archive/refs/heads/main.zip) follows the `main` branch. This section also covers feature branch work that has yet to ship.
 
+- **Eighteen-game parties.** Three comedy quizzes join the shared pool for solo and online parties. Choose all 18 games once or keep a 3-, 5-, 9- or 15-round party. The quizzes keep their own personal bests and reveal answers together.
 - **Phone controls and help.** The mobile zoom fix in [the main merge](https://github.com/Ken-Mok/goldfish-recess/commit/2abfe67c508abcc3557b26eab7dd0b3b105f6f53) prevents double-tap zoom where the browser supports it. The revised phone instructions fit smaller screens and explain scoring and controls more clearly.
 - **Score announcements.** A screen reader can announce batches of score changes for the player on this device. [Keyboard, sound and screen readers](README.md#keyboard-sound-and-screen-readers)
 - **Online rooms.** Direct play pauses when the host's tab is hidden. Supported browsers can keep a visible host's screen awake during a round. A failed direct connection offers a retry or a switch to server mode. [Room transport and recovery](docs/vercel.md#what-runs-where)

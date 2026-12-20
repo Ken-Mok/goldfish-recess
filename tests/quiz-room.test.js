@@ -25,7 +25,7 @@ function fixture(mode='server',count=2) {
   return {host,guest,players,room,ready,select,send,step,lobby,peer};
 }
 
-test('only the host can select each quiz without adding it to the random pool',()=>{
+test('only the host can select each quiz as a one-round party',()=>{
   for(const mode of ['webrtc','server']) for(const id of ids) {
     const {host,guest,room,select,send,ready}=fixture(mode);
     send(guest,'configure',{game:id,count:3,difficulty:1});
@@ -39,9 +39,6 @@ test('only the host can select each quiz without adding it to the random pool',(
     ready();
     assert.equal(room.stage,mode==='server'?'countdown':'direct');
   }
-  assert.equal(Game.catalog.length,15);
-  assert.equal(Game.playlist(18,52).length,15);
-  assert.ok(!Game.playlist(18,52).some(id=>ids.includes(id)));
 });
 
 function peerRound(id) {

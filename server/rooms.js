@@ -4,7 +4,7 @@ const {randomBytes, randomInt} = require('node:crypto');
 const Game = require('../src/game.js');
 const RoundSync = require('../src/round.js');
 const {frame,COUNTDOWN}=RoundSync;
-const {SEATS, roomCatalog, rounds, FPS} = Game;
+const {SEATS, catalog, rounds, FPS} = Game;
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const REJOIN_MS=45_000;
 // An already-open data channel can outlive the Vercel socket coordinating
@@ -236,7 +236,7 @@ class Room {
       if(type==='configure' && this.stage==='lobby') {
         const {count,difficulty,game}=message;
         if(!rounds.includes(count) || ![0,1,2].includes(difficulty) ||
-          !(game==='' || roomCatalog.some(g=>g.id===game))) return problem(client,'settings');
+          !(game==='' || catalog.some(g=>g.id===game))) return problem(client,'settings');
         this.options={count,difficulty,game};
       } else if(type==='start' && this.stage==='lobby') {
         if(this.online()<2) return problem(client,'alone');
@@ -291,7 +291,7 @@ class Room {
     room.ready=seats(false);
     if(room.round) {
       const r=room.round;
-      r.game=roomCatalog.find(g=>g.id===r.id);
+      r.game=catalog.find(g=>g.id===r.id);
       if(r.game.quiz && room.stage==='play') {
         // Worker replacement disconnects the saved live clients together.
         // Give those seats the usual control-free rejoin window.

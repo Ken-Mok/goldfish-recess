@@ -385,8 +385,9 @@ def phone_instructions(browser):
     labels = dict(shells="吹泡泡", buns="掟批", lights="衝刺", balloons="發射",
                   treasure="開箱", hurdles="跳起", flight="飛高", fishing="拋竿",
                   dragon="擋浪", parcel="開盾", hoops="儲力", orders="魚蛋",
-                  memory="到你喇", math="箭嘴", music="星星")
-    assert set(labels) | {'quizZh', 'quizEn', 'quizFacts'} == set(page.locator('[data-act="choose"]').evaluate_all("els=>els.map(e=>e.dataset.id)"))
+                  memory="到你喇", math="箭嘴", music="星星",
+                  quizZh="A、B 或 C", quizEn="A、B 或 C", quizFacts="A、B 或 C")
+    assert set(labels) == set(page.locator('[data-act="choose"]').evaluate_all("els=>els.map(e=>e.dataset.id)"))
     for game, label in labels.items():
         click(page, "choose", f'[data-id="{game}"]')
         rules=page.locator(".brief-rules").inner_text()
@@ -407,7 +408,7 @@ def phone_instructions(browser):
         assert page.locator(".panel-paused .copy").inner_text()==rules, game
         click(page,"resume")
         # Let WebKit release canvas buffers between bursts of virtual time.
-        for _ in range(44):
+        for _ in range(76 if game.startswith("quiz") else 44):
             if page.evaluate("() => { advance(1500); return !!document.querySelector('.panel-result'); }"):
                 break
         assert page.locator(".panel-result").is_visible(), (game, errors)
@@ -625,7 +626,7 @@ def all_buttons(browser):
     }""")
     click(page, "solo")
     click(page, "practice")
-    games = page.evaluate("Recess.catalog.map(g=>[g.id,g.keys,g.steer||0])")
+    games = page.evaluate("Recess.catalog.filter(g=>!g.quiz).map(g=>[g.id,g.keys,g.steer||0])")
     first_cue = dict(shells="吹泡泡", buns="接包", lights="紅燈", hurdles="跳", balloons="撳實",
                      flight="飛高", memory="記住", math="相等", music="白圈", parcel="炸彈",
                      treasure="開箱", fishing="拋竿", dragon="綠色", hoops="執波", orders="跟單")
@@ -657,7 +658,7 @@ def all_buttons(browser):
         click(page, "pick")
     assert not errors, errors
     page.context.close()
-    print("Every visible action and choice sent one tap across all 15 overlays.", flush=True)
+    print("Every visible action and choice sent one tap across all 15 original overlays.", flush=True)
 
 
 def saved_settings(browser):

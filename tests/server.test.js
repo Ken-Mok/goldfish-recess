@@ -34,7 +34,7 @@ test('only the game and health routes are public, and HTML uses a script hash',a
   const result=await fetch(origin+'/');
   assert.equal(result.status,200);
   assert.match(result.headers.get('content-security-policy'),/script-src 'sha256-/);
-  assert.deepEqual(await (await fetch(origin+'/api/socket')).json(),{ok:true,games:15,seats:4});
+  assert.deepEqual(await (await fetch(origin+'/api/socket')).json(),{ok:true,games:18,seats:4});
   assert.equal((await fetch(origin+'/server/main.js')).status,404);
   assert.equal((await fetch(origin+'/.env')).status,404);
   assert.equal((await fetch(origin+'/',{method:'POST'})).status,405);

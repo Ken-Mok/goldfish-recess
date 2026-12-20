@@ -17,11 +17,7 @@ function tour(settings) {
   return cards;
 }
 
-test('the practice bank is distinct and preserves the released catalogue and seeded order',()=>{
-  assert.equal(Game.catalog.length,15);
-  assert.deepEqual(Game.rounds,[3,5,9,15]);
-  assert.ok(!Game.playlist(16,52).includes('quizZh'));
-  assert.equal(Game.practiceCatalog.at(-3).id,'quizZh');
+test('the Cantonese bank preserves its seeded question order',()=>{
   const cards=tour();
   assert.equal(cards.length,10);
   assert.equal(new Set(cards.map(q=>q.id)).size,10);
@@ -210,10 +206,6 @@ test('English is its own practice round with ten sealed timed questions',()=>{
   const s=make(52), english=[], other=make(71);
   assert.equal(s.game.title,'爆笑英文版');
   assert.equal(s.game.lang,'en');
-  assert.equal(Game.practiceCatalog.at(-3).id,'quizZh');
-  assert.equal(Game.practiceCatalog.at(-2).id,'quizEn');
-  assert.ok(!Game.catalog.some(({id})=>id==='quizEn'));
-  assert.ok(!Game.playlist(15,52).includes('quizEn'));
   for(let i=0;i<10;i++) {
     const q=view(s);
     assert.equal(q.index,i);

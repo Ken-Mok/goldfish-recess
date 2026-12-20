@@ -163,28 +163,27 @@ def layouts(browser, file, size, left, name, quiz):
         metrics = page.evaluate(SWEEP, quiz)
         print(name, json.dumps(metrics), flush=True)
         assert metrics["entries"] == 100 and not metrics["faults"], metrics
-        if left:
-            expected = {
-                "long": (None, [], "揀 A、B 或 C"),
-                "sole": ("sole", ["correct", "puzzled", "puzzled", "puzzled"], "得一位答啱"),
-                "all-wrong": ("all-wrong", ["puzzled"]*4, "全班估錯"),
-                "all-timeout": ("all-timeout", ["timeout"]*4, "四張白卷"),
-                "partial": ("mixed", ["puzzled", "timeout", "puzzled", "timeout"], "啱嘅係"),
-                "mixed": ("mixed", ["correct", "puzzled", "timeout", "correct"], "啱嘅係"),
-            }
-            for kind, (outcome, faces, cue) in expected.items():
-                shown = page.evaluate(REACTION, [quiz, metrics["longest"]["id"], kind])
-                assert (shown.get("outcome"), shown["faces"]) == (outcome, faces), (kind, shown)
-                assert cue in shown["guide"], (kind, shown)
-                assert bool(shown["reveal"]) == (kind != "long")
-                check_layout(page)
-                snapshot(page, f"{name}-{kind}")
-            if quiz != "quizZh":
-                page.evaluate(REACTION, [quiz, metrics["longestOption"]["id"], "sole"])
-                check_layout(page)
-                snapshot(page, f"{name}-longest-option")
-            cleared = page.evaluate(REACTION, [quiz, metrics["longest"]["id"], "long"])
-            assert not cleared["faces"] and cleared.get("outcome") is None and not cleared["reveal"]
+        expected = {
+            "long": (None, [], "揀 A、B 或 C"),
+            "sole": ("sole", ["correct", "puzzled", "puzzled", "puzzled"], "得一位答啱"),
+            "all-wrong": ("all-wrong", ["puzzled"]*4, "全班估錯"),
+            "all-timeout": ("all-timeout", ["timeout"]*4, "四張白卷"),
+            "partial": ("mixed", ["puzzled", "timeout", "puzzled", "timeout"], "啱嘅係"),
+            "mixed": ("mixed", ["correct", "puzzled", "timeout", "correct"], "啱嘅係"),
+        }
+        for kind, (outcome, faces, cue) in expected.items():
+            shown = page.evaluate(REACTION, [quiz, metrics["longest"]["id"], kind])
+            assert (shown.get("outcome"), shown["faces"]) == (outcome, faces), (kind, shown)
+            assert cue in shown["guide"], (kind, shown)
+            assert bool(shown["reveal"]) == (kind != "long")
+            check_layout(page)
+            snapshot(page, f"{name}-{kind}")
+        if quiz != "quizZh":
+            page.evaluate(REACTION, [quiz, metrics["longestOption"]["id"], "sole"])
+            check_layout(page)
+            snapshot(page, f"{name}-longest-option")
+        cleared = page.evaluate(REACTION, [quiz, metrics["longest"]["id"], "long"])
+        assert not cleared["faces"] and cleared.get("outcome") is None and not cleared["reveal"]
         assert not errors, errors
     finally:
         page.context.close()

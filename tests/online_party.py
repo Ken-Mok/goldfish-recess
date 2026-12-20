@@ -1,4 +1,4 @@
-"""Run all fifteen games in real time across four tabs and validate each award."""
+"""Run a complete 18-game party in real time across four tabs and validate each award."""
 import argparse
 from hashlib import sha256
 import json
@@ -10,9 +10,10 @@ from time import monotonic
 from playwright.sync_api import sync_playwright
 
 from direct_play import instrument
-from online_smoke import click, create_room, wait, expect_title
+from online_smoke import click, create_room, wait, expect_title, track_connection
 from touch_play import gesture, point
 from browser_smoke import ROOT, stick_point
+from quiz_online import choose, renew, wait_question
 
 
 # Count movement seen on the four actual canvases, including remote seats.
@@ -86,7 +87,56 @@ def save_traffic(path, run, pages, phones, elapsed, game_count):
     path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
-def party(browser, url, server=False, traffic=None):
+def record(page):
+    return page.evaluate("JSON.parse(localStorage.getItem('goldfish-recess.v1'))")
+
+
+def quiz_round(pages, phones):
+    prompts = set()
+    gains = [0] * 4
+    for index in range(10):
+        for page in pages:
+            wait_question(page, index, "answer")
+        prompt = pages[0].locator(".quiz-question").inner_text()
+        assert prompt and prompt not in prompts
+        prompts.add(prompt)
+        options = pages[0].locator(".quiz-card span").all_inner_texts()
+        assert len(set(options)) == 3
+        picks = [(index + seat) % 3 for seat in range(4)] if index < 9 else [None] * 4
+        for seat, page in enumerate(pages):
+            assert page.locator(".quiz-question").inner_text() == prompt
+            assert page.locator(".quiz-card span").all_inner_texts() == options
+            assert not page.locator(".quiz-card.correct,.quiz-seats [data-reaction]").count()
+            assert page.locator(".quiz-punchline").is_hidden()
+            if picks[seat] is not None:
+                choose(page, picks[seat], touch=seat in phones)
+        for page in pages:
+            wait_question(page, index, "reveal")
+        reveal = pages[0].evaluate("testSeat.room.round.quiz.reveal")
+        assert reveal["picks"] == picks
+        outcomes = ("all-timeout",) if index == 9 else ("sole", "mixed")
+        assert reveal["outcome"] in outcomes
+        for page in pages:
+            assert page.evaluate("testSeat.room.round.quiz.reveal") == reveal
+            assert page.locator(".quiz-card.correct span").inner_text() == options[reveal["correct"]]
+        gains = [before + change for before, change in zip(gains, reveal["gains"])]
+    return gains
+
+
+def assisted_rejoin(host, guest):
+    # Delay this real reconnect until the server's grace period has elapsed.
+    guest.evaluate("""() => {
+        const seat = testSeat, retry = seat.retrySeat;
+        seat.retrySeat = () => { seat.retrySeat = retry; window.partyInterrupted = true; };
+        seat.socket.close();
+    }""")
+    guest.wait_for_function("() => window.partyInterrupted")
+    host.wait_for_function("() => testSeat.room.assisted[3]", timeout=6000)
+    guest.evaluate("testSeat.connect()")
+    guest.wait_for_function("() => testSeat.seat===3 && testSeat.socket.readyState===WebSocket.OPEN && testSeat.room.members[3]==='here'")
+
+
+def party(browser, url, server=False, traffic=None, count=18):
     pages=[]
     failures=[]
     if traffic:
@@ -95,6 +145,9 @@ def party(browser, url, server=False, traffic=None):
     games=set()
     totals=[0]*4
     connections=[0]*4
+    bests=[{"shells":10000} for _ in range(4)]
+    completed_quizzes=0
+    assisted=False
     def track(index, socket):
         # Count a replacement only when the server confirms the same seat.
         # Record no message bodies, room credentials or private keys.
@@ -113,87 +166,119 @@ def party(browser, url, server=False, traffic=None):
         page=browser.new_page(viewport={"width":width,"height":height},reduced_motion="reduce",
                               is_mobile=index in phones,has_touch=index in phones)
         page.set_default_timeout(20000)
-        page.on("pageerror",lambda exc: failures.append(str(exc)))
-        page.on("console",lambda msg: failures.append(msg.text[:180]) if msg.type=="error" else None)
+        page.on("pageerror",lambda exc: failures.append(type(exc).__name__))
+        page.on("console",lambda msg: failures.append("Console error") if msg.type=="error" else None)
+        page.add_init_script("""if(!localStorage.getItem('goldfish-recess.v1'))
+            localStorage.setItem('goldfish-recess.v1', JSON.stringify({scores:{shells:10000}}));""")
         page.on("websocket",lambda socket,i=index: track(i,socket))
         instrument(page,traffic=bool(traffic))
         pages.append(page)
         if index==0:
             host=page
             expect_title(host,url.rstrip("/")+"/")
+            track_connection(host)
             click(host,"online")
             create_room(host,server)
         else:
             expect_title(page,host.url,host.locator("#code").inner_text())
+            track_connection(page)
             click(page,"online")
         wait(page,"#code")
         page.evaluate(OBSERVE)
     wait(host,".person.here:nth-child(4)")
     touches={i:pages[i].context.new_cdp_session(pages[i]) for i in phones}
-    host.locator("#room-game").select_option("15")
-    wait(pages[-1],".instructions:has-text('15 關')")
+    roster=host.evaluate("Recess.catalog.map(g=>g.id)")
+    assert len(roster)==len(set(roster))==18
+    picker=host.locator("#room-game")
+    for width,height in ((320,480),(568,260),(390,844),(844,390)):
+        host.set_viewport_size({"width":width,"height":height})
+        assert picker.locator("option").evaluate_all("els=>els.map(e=>e.value)")==["3","5","9","15","18",*roster]
+        picker.scroll_into_view_if_needed()
+        assert picker.evaluate("""el=>{
+            const r=el.getBoundingClientRect();
+            return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight &&
+                el===document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+        }""")
+    picker.select_option(roster[-1])
+    wait(pages[-1],".instructions:has-text('爆笑常識版')")
+    host.locator("#room-game").select_option(str(count))
+    wait(pages[-1],f".instructions:has-text('{count} 關')")
     click(host,"start-room")
-    for n in range(15):
+    for n in range(count):
         for page in pages:
             wait(page,".panel-brief")
-            assert f"第 {n+1} / 15 關" in page.locator("#dialog-title").inner_text()
+            assert f"第 {n+1} / {count} 關" in page.locator("#dialog-title").inner_text()
             click(page,"ready-room")
         for page in pages:
             # A slow worker or a reconnect may still be delivering the shared board.
             wait(page,"#field",30000)
             page.locator("#count").wait_for(state="hidden",timeout=20000)
         title=host.locator(".caption h2").inner_text()
-        assert title not in games
-        games.add(title)
-        steer=host.evaluate("playing.steer")
-        flight=title=="紙飛機穿雲"
-        if title=="紅綠燈衝刺":
-            host.wait_for_function("() => playing.phase==='green'")
-        for i,page in enumerate(pages):
-            assert page.locator(".score.mine span").inner_text() == f"{i+1}P 你"
-            assert page.locator(".pad").count()==page.locator(f".pad.seat-{i}").count()==1
-            assert page.locator(".caption h2").inner_text()==title
-            if title=="炸彈傳傳傳":
-                assert page.locator(".timer.bombs span").inner_text()=="炸彈"
-                assert page.locator("#time").inner_text().endswith("/8")
-            if i in phones:
-                assert page.locator(".overlay .pad").count()==1
-                assert page.locator(".key-name").count()==0
-                fingers=[point(page,4,2)]
-                if steer:
-                    assert page.locator('.stick.dive' if flight else '.stick.free').count()==1
-                    x,y=page.evaluate("i=>playing.positions[i]",i)
-                    fingers.append(stick_point(page,.8 if x<192 else -.8,.6 if flight or y<132 else -.6))
+        game=host.evaluate("testSeat.room.game")
+        assert game in roster and game not in games
+        games.add(game)
+        quiz=game.startswith("quiz")
+        if quiz:
+            for i, page in enumerate(pages):
+                assert page.locator(".score.mine span").inner_text() == f"{i+1}P 你"
+                assert page.locator(".quiz-pad button").count() == 3
+                assert not page.locator(".stick").count()
+            quiz_scores=quiz_round(pages,phones)
+            completed_quizzes+=1
+        else:
+            steer=host.evaluate("playing.steer")
+            flight=game=="flight"
+            if game=="lights":
+                host.wait_for_function("() => playing.phase==='green'")
+            for i,page in enumerate(pages):
+                assert page.locator(".score.mine span").inner_text() == f"{i+1}P 你"
+                assert page.locator(".pad").count()==page.locator(f".pad.seat-{i}").count()==1
+                assert page.locator(".caption h2").inner_text()==title
+                if game=="parcel":
+                    assert page.locator(".timer.bombs span").inner_text()=="炸彈"
+                    assert page.locator("#time").inner_text().endswith("/8")
+                if i in phones:
+                    assert page.locator(".overlay .pad").count()==1
+                    assert page.locator(".key-name").count()==0
+                    fingers=[point(page,4,2)]
+                    if steer:
+                        assert page.locator('.stick.dive' if flight else '.stick.free').count()==1
+                        x,y=page.evaluate("i=>playing.positions[i]",i)
+                        fingers.append(stick_point(page,.8 if x<192 else -.8,.6 if flight or y<132 else -.6))
+                    else:
+                        fingers.append(point(page,1))
+                    gesture(touches[i],"Start",*fingers)
                 else:
-                    fingers.append(point(page,1))
-                gesture(touches[i],"Start",*fingers)
-            else:
-                if steer:
-                    x,y=page.evaluate("i=>playing.positions[i]",i)
-                    axes=("d" if x<192 else "a", "s" if flight or y<132 else "w")
-                    for key in axes:
-                        page.keyboard.down(key)
+                    if steer:
+                        x,y=page.evaluate("i=>playing.positions[i]",i)
+                        axes=("d" if x<192 else "a", "s" if flight or y<132 else "w")
+                        for key in axes:
+                            page.keyboard.down(key)
+                    else:
+                        page.keyboard.press("d")
+                    page.keyboard.down("Space")
+            host.wait_for_timeout(720)
+            for i,page in enumerate(pages):
+                if i in phones:
+                    gesture(touches[i],"End")
+                    bit=2 if page.locator('.stick,[data-bit="2"]').count() else 4
+                    key=point(page,bit)
+                    page.touchscreen.tap(key["x"],key["y"])
+                    assert not page.locator(".tilted,.pad-key.held").count()
                 else:
-                    page.keyboard.press("d")
-                page.keyboard.down("Space")
-        host.wait_for_timeout(720)
+                    page.keyboard.up("Space")
+                    if steer:
+                        for key in axes:
+                            page.keyboard.up(key)
+                    page.keyboard.press("ArrowRight")
+            if server and not assisted and game!="shells":
+                assisted_rejoin(host,pages[3])
+                assisted=True
         for i,page in enumerate(pages):
-            if i in phones:
-                gesture(touches[i],"End")
-                bit=2 if page.locator('.stick,[data-bit="2"]').count() else 4
-                key=point(page,bit)
-                page.touchscreen.tap(key["x"],key["y"])
-                assert not page.locator(".tilted,.pad-key.held").count()
-            else:
-                page.keyboard.up("Space")
-                if steer:
-                    for key in axes:
-                        page.keyboard.up(key)
-                page.keyboard.press("ArrowRight")
-        for i,page in enumerate(pages):
-            wait(page,".panel-result",90000 if title=="炸彈傳傳傳" else 56000)
-            status=page.evaluate("playing")
-            assert status["safe"] and (not steer or all(status["moved"])), (i,title,status)
+            wait(page,".panel-result",117000 if quiz else 90000 if game=="parcel" else 56000)
+            if not quiz:
+                status=page.evaluate("playing")
+                assert status["safe"] and (not steer or all(status["moved"])), (i,title,status)
             standings=page.evaluate("""()=>Array.from({length:4},(_,i)=>{
               const row=document.querySelector('.standing.seat-'+i)
               return ['strong','.prize small'].map(k=>parseInt(row.querySelector(k).textContent.match(/[0-9]+/)[0]))
@@ -205,29 +290,53 @@ def party(browser, url, server=False, traffic=None):
                     assert stars==totals[j],(j,standings,totals)
             else:
                 assert standings==expected
+            if quiz:
+                assert [row[0] for row in standings]==quiz_scores
+            if not page.evaluate("testSeat.room.assisted[testSeat.seat]"):
+                bests[i][game]=max(bests[i].get(game,-1),standings[i][0])
+            assert record(page)["scores"]==bests[i]
+            assert record(page)["played"]==int(n==count-1)
+        if n==count-1:
+            saved=record(pages[1])
+            renew(pages[1])
+            assert record(pages[1])==saved
         print(round(monotonic()-elapsed), n+1, title, "totals",totals,"sockets",connections,flush=True)
         assert not failures,failures[:3]
         click(host,"next-room")
-    for page in pages:
+    assert len(games)==count
+    if count==18:
+        assert games==set(roster) and completed_quizzes==3
+    if server:
+        assert assisted
+    for i,page in enumerate(pages):
         wait(page,".panel-final")
-        assert page.evaluate('JSON.parse(localStorage.getItem("goldfish-recess.v1")).played')==1
-        assert page.evaluate("Object.values(rounds).filter(s=>s.steer).length===12")
+        shown=[int(page.locator(f".standing.seat-{j} strong").inner_text().split()[0]) for j in range(4)]
+        assert shown==totals
+        assert page.locator(".standing.winner").count()==totals.count(max(totals))
+        can_win=not page.evaluate("testSeat.room.partyAssisted[testSeat.seat]")
+        assert record(page)["won"]==int(can_win and totals[i]==max(totals))
+        moving=page.evaluate("Object.values(rounds).filter(s=>s.steer).length")
+        assert moving==(12 if count==18 else len(games & set(page.evaluate("Recess.catalog.filter(g=>g.steer).map(g=>g.id)"))))
     assert min(connections)>1, connections
     # Sum application payloads across the four clients. This excludes the
     # static site, protocol overhead and any internal Vercel operations.
-    totals=[page.evaluate('wireTotals') for page in pages]
+    wire=[page.evaluate('wireTotals') for page in pages]
     if server:
-        assert all(not t['directBytes'] and t['wsIn'].get('frame',0)>0 for t in totals)
-        assert all(t['wsOut'].get('input',0)>0 for t in totals)
+        assert all(not t['directBytes'] and t['wsIn'].get('frame',0)>0 for t in wire)
+        assert all(t['wsOut'].get('input',0)>0 for t in wire)
     else:
-        assert all(not t['wsIn'].get('frame') and not t['wsOut'].get('input') for t in totals)
-        assert totals[0]['wsOut'].get('finish',0)>=15
-        assert totals[0]['rtc'].get('frame',0)>15
-        assert all(t['rtc'].get('input',0)>0 for t in totals[1:])
-    print("Payload bytes across all players, WebSocket sent + received",sum(t['bytes'] for t in totals),
-          "WebRTC sent",sum(t['directBytes'] for t in totals),flush=True)
+        assert all(not t['wsIn'].get('frame') and not t['wsOut'].get('input') for t in wire)
+        assert wire[0]['wsOut'].get('finish',0)>=count
+        assert wire[0]['rtc'].get('frame',0)>count
+        assert all(t['rtc'].get('input',0)>0 for t in wire[1:])
+    print("Payload bytes across all players, WebSocket sent + received",sum(t['bytes'] for t in wire),
+          "WebRTC sent",sum(t['directBytes'] for t in wire),flush=True)
     if traffic:
         save_traffic(traffic,run,pages,phones,monotonic()-elapsed,len(games))
+    last_record=record(pages[1])
+    pages[1].reload()
+    wait(pages[1],".panel-final")
+    assert record(pages[1])==last_record
     click(host,"back-lobby")
     for player in reversed(pages):
         wait(player,"#code")
@@ -240,12 +349,13 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("url",nargs="?",default="http://127.0.0.1:46734/")
     parser.add_argument("--server",action="store_true")
+    parser.add_argument("--rounds",type=int,choices=(15,18),default=18)
     parser.add_argument("--traffic",type=Path,metavar="PATH",
                         help="Write per-game and per-device payload counts and frame statistics as JSON")
     args=parser.parse_args()
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         try:
-            party(browser,args.url,args.server,args.traffic)
+            party(browser,args.url,args.server,args.traffic,args.rounds)
         finally:
             browser.close()

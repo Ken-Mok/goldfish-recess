@@ -91,8 +91,8 @@ def enter(page, left_hand, quiz):
     click(page, "solo")
     click(page, "practice")
     tiles = page.locator(".tile").evaluate_all("els=>els.map(e=>e.dataset.id)")
-    original = page.evaluate("Recess.catalog.map(g=>g.id)")
-    assert tiles == original + list(QUIZZES) and len(original) == 15
+    catalog = page.evaluate("Recess.catalog.map(g=>g.id)")
+    assert tiles == catalog and len(catalog) == 18 and catalog[-3:] == list(QUIZZES)
     click(page, "choose", f'[data-id="{quiz}"]')
     assert page.locator(".brief-rules").inner_text().startswith("共 10 題")
     assert QUIZZES[quiz] in page.locator(".panel-brief").inner_text()
@@ -125,10 +125,16 @@ def enter(page, left_hand, quiz):
 
 
 def replay(page, touch, quiz, controller):
+    page.evaluate("Math.random=()=>71/4294967296")
+    score, prompts = play_quiz(page, quiz, touch, controller)
+    assert page.locator("#dialog-title").inner_text() == "練習成績"
+    return score, prompts
+
+
+def play_quiz(page, quiz, touch=False, controller="keyboard"):
     # The test answer sheet is independent of the runtime reveal. Select
     # a displayed card by its text and verify the actual reveal and result.
     answer_key = {prompt: options[key] for _, prompt, options, key, _ in bank(page, quiz)}
-    page.evaluate("Math.random=()=>71/4294967296")
     click(page, "launch")
     assert page.locator("#score-0").inner_text() == "0"
     page.evaluate("advance(2310)")
@@ -163,7 +169,6 @@ def replay(page, touch, quiz, controller):
             }"""):
                 break
     assert page.locator(".panel-result").is_visible()
-    assert page.locator("#dialog-title").inner_text() == "練習成績"
     return int(page.locator(".standing.seat-0 strong").inner_text().split()[0]), prompts
 
 

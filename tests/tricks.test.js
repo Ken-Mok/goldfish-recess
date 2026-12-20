@@ -52,7 +52,7 @@ test('a trick can be blocked even when charging and never replaces the primary a
 test('every extra prank has a separate keyboard key, a counter and a recovery period',()=>{
   const {catalog,canTrick}=require('../src/game.js');
   const {lookup}=require('../src/input.js');
-  const games=catalog.filter(g=>!['shells','dragon','buns'].includes(g.id));
+  const games=catalog.filter(g=>!g.quiz && !['shells','dragon','buns'].includes(g.id));
   assert.equal(games.length,12);
   for(const g of games) {
     assert.ok(g.prank && (g.keys&T),g.id);

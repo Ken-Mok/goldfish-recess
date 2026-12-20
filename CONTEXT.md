@@ -4,7 +4,7 @@
 
 **Title screen** is the starting point for public links, the public QR code and copied invitations. A copied invitation shows its room code on **連機對戰** and waits for the player to select that button. Reloading a joined seat in its original tab can resume play automatically.
 
-**Solo play** pairs one person with three computer classmates in all 15 mini-games. **一個人玩** opens the character, difficulty and party settings. **自由練習** lets that person select and repeat one game without adding a party to the record book. Both work offline.
+**Solo play** pairs one person with three computer classmates in all 18 mini-games. **一個人玩** opens the character, difficulty and party settings. **自由練習** lets that person select and repeat one game without adding a party to the record book. Both work offline.
 
 **Floating controller** is the set of touch controls for the player using a phone. Eleven boards, including the beach, have a 360° joystick. The shared sky accepts left, right and down. A harder push reaches the same top speed as a key. Other games use separate round buttons for choices, beats or actions. Turning and acting at the same time use independent touches.
 
@@ -20,11 +20,11 @@
 
 **Computer difficulty** changes how quickly and accurately computer classmates react. The levels are 輕鬆, 普通 and 高手. Each level uses the same human controls and scoring rules. Easy opponents never start optional tricks. They still try to score and pass the bomb.
 
-**Party** is a shuffled series of 3, 5, 9 or 15 distinct mini-games. An online host can also select a specific game for a one-round party. Every connected person presses Ready before each countdown.
+**Party** is a shuffled series of 3, 5, 9, 15 or 18 distinct mini-games. An 18-round party uses every game. Shorter parties draw from the same pool. An online host can also select a specific game for a one-round party. Every connected person presses Ready before each countdown.
 
 **Round** is one mini-game from the start signal to the result. Each seat starts at zero points. Most rounds end after a fixed duration. The memory round ends after five sets. A bomb round ends after its eighth explosion. A local pause freezes play. In an online room the host device or Vercel runs one shared clock, applies each seat's controls and calculates scores. The room server awards stars once per completed round.
 
-**Comedy quiz** is a practice or specified room round with ten questions sampled without replacement from its own bank. 爆笑中文版, 爆笑英文版 and 爆笑常識版 each have 100 questions and use separate personal bests under `quizZh`, `quizEn` and `quizFacts`. The English edition gives the clues and choices in English and explains the wordplay in Cantonese. The Facts edition gives the sourced answer before a Cantonese gag. Choices stay sealed until everyone answers or time expires. The reveal shows the correct card, each seat's choice or timeout, gains, bonuses and streaks. A sole correct seat gets a spotlight. Four wrong picks and four timeouts get different reactions. The host can select any quiz as a one-game room party on either transport. Shuffled parties still draw from the original 15 games.
+**Comedy quiz** is a practice, selected room or shuffled party round with ten questions sampled without replacement from its own bank. 爆笑中文版, 爆笑英文版 and 爆笑常識版 each have 100 questions and use separate personal bests under `quizZh`, `quizEn` and `quizFacts`. The English edition gives the clues and choices in English and explains the wordplay in Cantonese. The Facts edition gives the sourced answer before a Cantonese gag. Choices stay sealed until everyone answers or time expires. The reveal shows the correct card, each seat's choice or timeout, gains, bonuses and streaks. A sole correct seat gets a spotlight. Four wrong picks and four timeouts get different reactions. The host can select any quiz as a one-game room party on either transport.
 
 **Trick** is an action directed at a rival. The beach has its own rules. Ordinarily the highest-scoring available rival is targeted, with ties resolved clockwise. A splash can target only boats within reach and a chest shake gives priority to players opening boxes. Attacks take 4.5 seconds to recharge. A target gets 0.9 seconds to react and 2.2 seconds of protection after a response or hit. Tap the red **擋** button to defend even while recharging. The pie requires a sidestep. A jumper can also clear a rolling ball. A fast submission can beat the chalk. The [play guide](README.md#mini-games) lists each effect.
 
