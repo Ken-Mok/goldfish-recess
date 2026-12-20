@@ -61,21 +61,24 @@ In a full direct room, the host sends a board update to each of three guests. Ea
 
 Choose **一個人玩** and pick your classmate and computer difficulty. Start a party of 3, 5, 9 or 15 rounds, or use **自由練習** to choose and replay one mini-game. Both options work offline. You can also [build a self-contained offline file](#build-and-verify).
 
+**爆笑中文版** is a practice-only Cantonese quiz with ten shuffled questions. Choose A, B or C within eight seconds. The reveal shows the answer, everyone's picks and the points earned. Its personal best has its own place in the record book.
+
 Browsers [handle saved data for local files differently](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage#description). If your browser shows local storage in its developer tools, open the downloaded game, delete only the `goldfish-recess.v1` entry for that file and reload before playing again. This resets the record book and settings together.
 
 ## Controls
 
-Each device has one controller in all 15 games. Your keys stay the same in a room, whichever seat you get. A gold **你** marks your character and score. The other three players remain visible.
+Each device has one controller. Your keys stay the same in a room, whichever seat you get. A gold **你** marks your character and score. The other three players remain visible.
 
 | Games | Keyboard | Action | Trick or block |
 | --- | --- | --- | --- |
 | Eleven games with a 360° stick | WASD or arrow keys | Space | E where available |
 | 紙飛機穿雲 | A and D or left and right to steer, S or down to dive | Tap Space to climb | E |
 | Memory, maths and rhythm | A or left for the left prompt, D or right for the right prompt | W, up or Space for the centre prompt | S or down |
+| 爆笑中文版 | A or left for choice A, D or right for choice C | Space for choice B |  |
 
 In solo **紅綠燈衝刺**, you can also drag the on-screen joystick with a mouse and press Space to sprint.
 
-On a gamepad, use the D-pad or left stick for movement, A for action and B for tricks or blocks. The game uses the first connected gamepad reported by the browser.
+On a gamepad, use the D-pad or left stick for movement, A for action and B for tricks or blocks. The game uses the first connected gamepad reported by the browser. In 爆笑中文版, left, the A button and right map to choices A, B and C.
 
 **On a phone**, the strip under the field shows your place in this round and a short cue. In solo play or a room, tap **手掣調位** before a round to swap the controls between hands. Your browser remembers the choice when storage is available. Friends in the same room can each choose a different layout.
 
@@ -86,7 +89,7 @@ Turn the phone sideways to play with your thumbs on either side of the field. In
 - On the beach, tap **吹泡泡** or pick up a ball and tap **掟**. In 水珠射氣球 hold **發射** to fire while steering. Each finger keeps its own action until lifted, so drifting onto **整** never spends a trick. A red **擋** lets you block during a recharge.
 - In 龍舟爭霸 look for forming currents. Move close to another boat to splash it. In 炸彈傳傳傳 hold **傳彈** and run to a rival. The action becomes **開盾** with empty hands. In 操場神射手 pick up a ball or tap **偷波** near a holder. Hold **儲力** until the white marker reaches green, then release. Aim for yellow for three points.
 - Follow your ticket in 小食部出餐 by running to ingredients, then go to the green counter. In 寶箱點分 keep holding at the chest and release if a skull appears.
-- Three-way answers always read left, star, right, even when the hands are swapped. In 黑板記憶王 you can see how many taps were accepted while the choices stay private until reveal.
+- Quiz choices stay in A, B, C order for both hand settings. Other three-way answers always read left, star, right, even when the hands are swapped. In 黑板記憶王 you can see how many taps were accepted while the choices stay private until reveal.
 
 Use arrows and Enter for menus. Tab also moves through input fields and lists. Esc, P and gamepad Start pause a solo round. Changing tabs also pauses solo play. Online, a back button or Esc opens a leave prompt while the other players keep playing.
 
@@ -193,6 +196,7 @@ With `npm start` running on loopback in another terminal, run the room QR check.
 For broader Chromium coverage, run these suites one at a time.
 
 ```sh
+.venv/bin/python tests/quiz_play.py
 .venv/bin/python tests/touch_play.py
 .venv/bin/python tests/shared_yard.py
 .venv/bin/python tests/playthrough.py

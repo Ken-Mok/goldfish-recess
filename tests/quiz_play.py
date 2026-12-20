@@ -1,0 +1,255 @@
+"""Play the offline practice quiz through the real controls on both file URLs."""
+import os
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from browser_smoke import button, click, fits, make_page
+from touch_play import gesture, point
+
+SEED = 52
+PAGES = ("index.html", "dist/goldfish-recess.html")
+CHOICES = ('[data-bit="1"]', '[data-bit="4"]', '[data-bit="2"]')
+
+
+def snapshot(page, name):
+    folder = os.getenv("QUIZ_SHOTS")
+    if folder:
+        target = Path(folder)
+        target.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=target / (name + ".png"))
+
+
+def check_layout(page):
+    fits(page)
+    metrics = page.evaluate("""() => {
+        const play = document.querySelector('.quiz-console').getBoundingClientRect();
+        const elements = [...document.querySelectorAll('.quiz-card, .quiz-question, .quiz-punchline, .quiz-guide, .quiz-pad button')];
+        const bounds = elements.filter(el=>el.getClientRects().length).map(el=>{
+            const b=el.getBoundingClientRect();
+            return b.left>=play.left && b.right<=play.right+1 && b.bottom<=play.bottom+1 &&
+                b.bottom<=innerHeight+1 && el.scrollHeight<=el.clientHeight+2 && el.scrollWidth<=el.clientWidth+2;
+        });
+        const keys = [...document.querySelectorAll('.quiz-pad button')].map(el=>{
+            const b = el.getBoundingClientRect();
+            return [el.textContent,b.left,b.width,b.height];
+        });
+        const rects = selector => [...document.querySelectorAll(selector)].filter(el=>el.getClientRects().length)
+            .map(el=>el.getBoundingClientRect());
+        const tools = rects('.quiz-console .utilities button, .quiz-console .caption .pixel-icon');
+        const scores = rects('.quiz-console .score, .quiz-console .timer');
+        const clear = tools.every(a=>scores.every(b=>
+            a.right<=b.left+1 || a.left>=b.right-1 || a.bottom<=b.top+1 || a.top>=b.bottom-1));
+        return {bounds,keys,clear,font:getComputedStyle(document.querySelector('.quiz-question')).fontFamily};
+    }""")
+    assert all(metrics["bounds"]) and metrics["clear"], metrics
+    assert [key[0] for key in metrics["keys"]] == ["A", "B", "C"], metrics
+    assert [key[1] for key in metrics["keys"]] == sorted(key[1] for key in metrics["keys"]), metrics
+    assert all(min(key[2:]) >= 44 for key in metrics["keys"]), metrics
+    assert "Recess" in metrics["font"], metrics
+    assert page.locator(".quiz-console .stick, .quiz-console .prank-key").count() == 0
+    assert "你" in page.locator(".score.mine").inner_text()
+    return metrics["keys"]
+
+
+def check_fonts(page):
+    """Chromium reports the actual glyph fonts for the pilot strings."""
+    article = page.evaluate_handle("""() => {
+        const s = Recess.create('quizZh', {humans:4,seed:52});
+        const samples=[];
+        while(!s.done){
+            const q=Recess.quizView(s);
+            if(q.phase==='answer' && q.left===480) samples.push(q.prompt,...q.options);
+            if(q.phase==='reveal' && q.left===192) samples.push(q.reveal.punchline);
+            Recess.step(s);
+        }
+        const p=document.createElement('p');
+        p.id='font-proof';
+        p.style.cssText='position:fixed;inset:0 auto auto 0;font:18px Recess;opacity:.01;pointer-events:none';
+        p.textContent=samples.join(' ');
+        document.body.append(p);
+        return p;
+    }""")
+    try:
+        cdp = page.context.new_cdp_session(page)
+        cdp.send("DOM.enable")
+        cdp.send("CSS.enable")
+        root = cdp.send("DOM.getDocument")["root"]["nodeId"]
+        node_id = cdp.send("DOM.querySelector", {"nodeId": root, "selector": "#font-proof"})["nodeId"]
+        fonts = cdp.send("CSS.getPlatformFontsForNode", {"nodeId": node_id})["fonts"]
+        assert fonts and all(f["isCustomFont"] for f in fonts if f["glyphCount"]), fonts
+        print("All pilot prompts, choices and punchlines used the local font.", flush=True)
+    finally:
+        article.evaluate("el=>el.remove()")
+
+
+def enter(page, left_hand):
+    page.evaluate(f"Math.random=()=>{SEED}/4294967296")
+    click(page, "solo")
+    click(page, "practice")
+    tiles = page.locator(".tile").evaluate_all("els=>els.map(e=>e.dataset.id)")
+    original = page.evaluate("Recess.catalog.map(g=>g.id)")
+    assert tiles == original + ["quizZh"] and len(original) == 15
+    click(page, "choose", '[data-id="quizZh"]')
+    assert page.locator(".brief-rules").inner_text().startswith("共 10 題")
+    hand = button(page, "hand")
+    if left_hand:
+        hand.tap()
+        assert hand.get_attribute("aria-pressed") == "true"
+    fits(page)
+    click(page, "launch")
+    page.evaluate("advance(2310)")
+    return page.evaluate("""seed=>{
+        const s=Recess.create('quizZh',{humans:4,seed});
+        for(let i=0;i<480;i++) Recess.step(s);
+        return Recess.quizView(s);
+    }""", SEED)
+
+
+def exercise(browser, file, touch, left_hand=False, name="", controller="keyboard"):
+    size = (320, 480) if touch else (960, 640)
+    page, errors = make_page(browser, file, *size, touch=touch)
+    try:
+        target = enter(page, left_hand)
+        correct = target["reveal"]["correct"]
+        wrong = (correct + 1) % 3
+        snapshot(page, name+"-question")
+        keys = check_layout(page)
+        if touch:
+            page.set_viewport_size({"width": 568, "height": 260})
+            page.evaluate("advance(16)")
+            check_layout(page)
+            snapshot(page, name+"-landscape")
+            if not left_hand:
+                page.set_viewport_size({"width": 320, "height": 480})
+                page.evaluate("advance(16)")
+        else:
+            check_fonts(page)
+        assert page.locator(".quiz-question").inner_text() == target["prompt"]
+        assert page.locator(".quiz-card span").all_inner_texts() == target["options"]
+        assert page.locator(".quiz-card.correct").count() == 0
+        assert page.locator(".quiz-punchline").inner_text() == ""
+        before = page.locator("#time").inner_text()
+        click(page, "pause")
+        page.evaluate("advance(2500)")
+        assert page.locator("#time").inner_text() == before
+        assert page.locator("#dialog-title").inner_text() == "暫停中"
+        snapshot(page, name+"-pause")
+        click(page, "resume")
+
+        if not touch:
+            # A second controller is ignored. A simultaneous first-pad
+            # left/right sample is ambiguous and must not lock a choice.
+            page.evaluate("""() => {
+                window.choosePad = (...down) => ({connected:true,axes:[0,0],
+                    buttons:Array.from({length:17},(_,i)=>({pressed:down.includes(i)}))});
+                pads=[choosePad(),choosePad(0)];advance(17);
+                pads=[choosePad(14,15),choosePad(0)];advance(17);
+                pads=[choosePad(),choosePad(0)];advance(17);
+                pads=[];
+            }""")
+            assert page.locator(".quiz-seats span").first.inner_text() == "未揀"
+            if controller == "gamepad":
+                pad_key = [14, 0, 15][correct]
+                page.keyboard.press("Escape")
+                page.evaluate("key=>{pads=[choosePad(key)];advance(17)}", pad_key)
+                click(page, "resume")
+                page.evaluate("advance(34)")
+                assert page.locator(".quiz-seats span").first.inner_text() == "未揀"
+                page.evaluate("pads=[choosePad()];advance(17)")
+                page.evaluate("key=>{pads=[choosePad(key)];advance(17);pads=[]}", pad_key)
+            else:
+                keyboard = ["ArrowLeft", "Space", "ArrowRight"]
+                page.keyboard.down(keyboard[correct])
+                page.keyboard.down(keyboard[wrong])
+                page.keyboard.up(keyboard[wrong])
+                page.keyboard.up(keyboard[correct])
+        elif left_hand:
+            session = page.context.new_cdp_session(page)
+            correct_contact = point(page, [1, 4, 2][correct])
+            wrong_contact = point(page, [1, 4, 2][wrong], 2)
+            gesture(session, "Start", correct_contact)
+            gesture(session, "Start", correct_contact, wrong_contact)
+            gesture(session, "End")
+        else:
+            for i in (correct, wrong):
+                page.locator(".quiz-pad "+CHOICES[i]).tap()
+        page.evaluate("advance(17)")
+        assert page.locator(".quiz-seats span").first.inner_text() == "已揀"
+        assert page.locator("#score-0").inner_text() == "0"
+        assert page.locator(".quiz-card.correct").count() == 0
+        assert page.locator("#score-announcer").inner_text() == ""
+        snapshot(page, name+"-locked")
+        for _ in range(60):
+            if page.evaluate("advance(100);document.querySelector('.quiz-board').dataset.phase==='reveal'"):
+                break
+        assert page.locator(".quiz-card.correct span").inner_text() == target["options"][correct]
+        assert page.locator(".quiz-punchline").inner_text() == target["reveal"]["punchline"]
+        assert page.locator(".quiz-seats span").first.inner_text() == "ABC"[correct] + "　+150"
+        check_layout(page)
+        snapshot(page, name+"-reveal")
+        page.evaluate("advance(900)")
+        assert page.locator("#score-announcer").inner_text() == "加 150 分，而家 150 分。"
+        # A reveal tap must disappear even if the next draw crosses into a new question.
+        if touch:
+            page.locator(".quiz-pad "+CHOICES[wrong]).tap()
+        else:
+            page.keyboard.press(["ArrowLeft", "Space", "ArrowRight"][wrong])
+        for _ in range(45):
+            page.evaluate("advance(100)")
+            if "第 2 /" in page.locator(".quiz-number").inner_text():
+                break
+        assert page.locator(".quiz-seats span").first.inner_text() == "未揀"
+        if not touch:
+            # Enter activates a focused answer as a regular button.
+            second_wrong = page.evaluate("""seed=>{
+                const s=Recess.create('quizZh',{humans:4,seed});
+                for(let i=0;i<1152;i++) Recess.step(s);
+                return (Recess.quizView(s).reveal.correct+1)%3;
+            }""", SEED)
+            page.locator(".quiz-pad "+CHOICES[second_wrong]).focus()
+            page.keyboard.press("Enter")
+            page.evaluate("advance(17)")
+            assert page.locator(".quiz-seats span").first.inner_text() == "已揀"
+        layouts = set()
+        for _ in range(100):
+            if page.evaluate("advance(1300);!!document.querySelector('.panel-result')"):
+                break
+            state = (page.locator(".quiz-number").inner_text(),
+                     page.locator(".quiz-board").get_attribute("data-phase"))
+            if state not in layouts:
+                check_layout(page)
+                layouts.add(state)
+        assert len(layouts) == 18, layouts
+        assert page.locator("#dialog-title").inner_text() == "練習成績"
+        fits(page)
+        dialog_height = page.locator("#dialog").evaluate("el=>[el.scrollHeight,el.clientHeight]")
+        assert dialog_height[0] <= dialog_height[1]+1, dialog_height
+        assert page.evaluate("JSON.parse(localStorage.getItem('goldfish-recess.v1')).scores.quizZh") == 150
+        assert page.evaluate("JSON.parse(localStorage.getItem('goldfish-recess.v1')).played") == 0
+        snapshot(page, name+"-final")
+        click(page, "launch")
+        assert page.locator("#score-0").inner_text() == "0"
+        page.reload()
+        page.evaluate("advance(16)")
+        click(page, "records")
+        assert page.locator('[data-id="quizZh"] small').inner_text() == "150 分"
+        assert page.locator(".book-totals b").all_inner_texts() == ["0", "0"]
+        assert not errors, errors
+        return [target["id"], target["prompt"], target["options"], keys]
+    finally:
+        page.context.close()
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+        try:
+            keyboard = [exercise(browser, file, False, name=f"keyboard-{i}",
+                                 controller="gamepad" if i else "keyboard") for i, file in enumerate(PAGES)]
+            assert keyboard[0] == keyboard[1]
+            touch = [exercise(browser, file, True, i == 1, name=f"touch-{i}") for i, file in enumerate(PAGES)]
+            assert touch[0] == touch[1]
+            print("Source and standalone quiz states match. Keyboard, gamepad, touch, pause, replay and records passed.")
+        finally:
+            browser.close()

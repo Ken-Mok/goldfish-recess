@@ -82,7 +82,7 @@ const Controls = (() => {
       if(old===value) return;
       const edge=value&~old,choice=edge&(LEFT|RIGHT|ACTION);
       this.pressed|=edge;
-      if(choice && this.taps.length<6) this.taps.push(choice);
+      if(choice && this.taps.length<6 && (!this.quiz || !(choice&this.held()))) this.taps.push(choice);
       // Iteration order also records which thumb last changed direction.
       this.sources.delete(source);
       this.sources.set(source,value);
@@ -129,6 +129,11 @@ const Controls = (() => {
       // older directions that arrived before the same tick.
       if(held&steer) pressed&=~steer|held;
       return {pressed,held:held|pressed};
+    }
+    scanQuiz() {
+      const taps=this.taps.splice(0);
+      this.pressed=0;
+      return {taps,held:this.held()};
     }
     gamepad(playing,menu,mask=7) {
       let pad;
