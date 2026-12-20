@@ -1,0 +1,511 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {Lobby,Room}=require('../server/rooms.js');
+
+function participant(lobby) {
+  return {
+    received:[],
+    send(data) {this.received.push(JSON.parse(data));},
+    close() {},
+    post(m){lobby.message(this,m);},
+    get state(){return this.received.findLast(m=>m.type==='room');},
+    get welcome(){return this.received.findLast(m=>m.type==='welcome');},
+    get last(){return this.received.at(-1);}
+  };
+}
+function table(count=2,mode='webrtc') {
+  const lobby=new Lobby({now:()=>123456});
+  const seats=Array.from({length:count},()=>participant(lobby));
+  const [host]=seats;
+  host.post({type:'create',mode:mode==='legacy'?undefined:mode});
+  for(const seat of seats.slice(1)) seat.post({type:'join',code:host.welcome.code});
+  return {lobby,seats,host};
+}
+
+test('room creation selects a transport for the whole group, including later arrivals',()=>{
+  for(const mode of ['webrtc','server','legacy']){
+    const {seats}=table(4,mode);
+    for(const seat of seats){
+      assert.equal(seat.state.mode,mode==='legacy'?'server':mode);
+      assert.equal(seat.welcome.mode,mode==='legacy'?'server':mode);
+      assert.deepEqual(seat.state.members,['here','here','here','here']);
+      if(mode==='webrtc'){
+        assert.equal(new Set(seat.state.peers).size,4);
+        assert.deepEqual(seat.state.links,['ready','pending','pending','pending']);
+      }else assert.equal(seat.state.peers,undefined);
+    }
+  }
+  const stranger=participant(new Lobby());
+  stranger.post({type:'create',mode:'invalid'});
+  assert.equal(stranger.last.code,'settings');
+});
+
+const offer={type:'signal',kind:'offer',id:'bac01234',sdp:'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n'};
+function address(to) {return {to:to.seat,peer:to.state.peers[to.seat]};}
+
+test('signaling goes only between the host and the addressed current peer',()=>{
+  const {lobby,seats:[a,b,c]}=table(3);
+  a.post({...offer,...address(b),from:3,token:'unexpected',scores:[9]});
+  assert.deepEqual(b.last,{...offer,from:0,peer:a.state.peers[0]});
+  assert.equal(c.last.type,'room');
+  const answer={...offer,kind:'answer'};
+  b.post({...answer,...address(a)});
+  assert.deepEqual(a.last,{...answer,from:1,peer:b.state.peers[1]});
+  const ice={type:'signal',kind:'ice',id:offer.id,candidate:'candidate:1 1 UDP 123 127.0.0.1 5555 typ host'};
+  b.post({...ice,...address(a)});
+  assert.deepEqual(a.last,{...ice,from:1,peer:b.state.peers[1]});
+  const sent=[a,b,c].map(s=>s.received.length);
+  b.post({...ice,...address(c)});
+  b.post({...offer,...address(a)});
+  a.post({...answer,...address(b)});
+  a.post({...offer,...address(c),sdp:'x'.repeat(9000)});
+  a.post({...ice,...address(b),candidate:'candidate:bad\r\n'});
+  a.post({...ice,...address(b),peer:999});
+  b.post({...ice,to:-1});
+  assert.deepEqual([a,b,c].map(s=>s.received.length),sent);
+  const retired=address(b);
+  const replacement=participant(lobby);
+  replacement.post({type:'resume',token:b.welcome.token,code:a.welcome.code});
+  assert.notEqual(retired.peer,address(replacement).peer);
+  a.post({...offer,...retired});
+  assert.equal(replacement.last.type,'room');
+  const {seats:[x,y]}=table(2,'server');
+  x.post({...offer,to:1,peer:1});
+  assert.equal(y.last.type,'room');
+});
+
+function wire(host,guest,state='ready') {
+  host.post({type:'wire',...address(guest),state});
+}
+
+test('a direct party needs confirmed channels and only its host can move it to Vercel',()=>{
+  const {host,seats:[,b,c]}=table(3);
+  host.post({type:'start'});
+  assert.equal(host.state.stage,'lobby');
+  assert.equal(host.last.code,'linking');
+  wire(host,b);
+  wire(b,c);
+  assert.deepEqual(c.state.links,['ready','ready','pending',null]);
+  wire(host,c,'failed');
+  assert.equal(b.state.links[2],'failed');
+  const old=address(c);
+  c.post({type:'retry-direct'});
+  assert.notEqual(old.peer,address(c).peer);
+  assert.equal(c.state.links[2],'pending');
+  host.post({type:'wire',...old,state:'ready'});
+  assert.equal(c.state.links[2],'pending');
+  wire(host,c,'failed');
+  b.post({type:'use-server'});
+  assert.equal(b.state.mode,'webrtc');
+  const {code}=b.state;
+  host.post({type:'use-server'});
+  assert.equal(c.state.mode,'server');
+  assert.equal(c.state.code,code);
+  assert.deepEqual(b.state.members,['here','here','here','cpu']);
+  host.post({type:'start'});
+  for(const s of [host,b,c]) s.post({type:'ready',run:1});
+  assert.equal(c.state.stage,'countdown');
+  assert.equal(c.state.round.players.length,4);
+});
+
+function launch(host,guests,first=true) {
+  for(const guest of guests) wire(host,guest);
+  if(first) host.post({type:'start'});
+  for(const player of [host,...guests]) player.post({type:'ready',run:host.state.run});
+}
+
+test('WebRTC keeps the live game off the coordinator and settles a round once',()=>{
+  const {lobby,host,seats:[,b,c,d]}=table(4);
+  launch(host,[b,c,d]);
+  assert.equal(b.state.stage,'direct');
+  assert.equal(b.state.round,undefined);
+  const run=b.state.run;
+  const count=b.received.length;
+  for(let j=0;j<2400;j++){
+    if(j%6===0)b.post({type:'input',run,held:4,pressed:4});
+    lobby.step();
+  }
+  assert.equal(b.received.length,count);
+  const finish={type:'finish',run,scores:[9,5,9,2],assisted:[false,false,true,false]};
+  b.post(finish);
+  host.post({...finish,run:4});
+  for(const scores of [[9,5,8],[-1,1,2,0],[0,0,'4',0],[1,0,1000000,3]])
+    host.post({...finish,scores});
+  assert.equal(host.state.stage,'direct');
+  host.post(finish);
+  assert.equal(b.state.stage,'result');
+  assert.deepEqual(b.state.stars,[4,2,4,1]);
+  assert.deepEqual(c.state.scores,[9,5,9,2]);
+  assert.equal(d.state.partyAssisted[2],true);
+  host.post(finish);
+  host.post({type:'next',run});
+  assert.equal(c.state.stage,'brief');
+  assert.deepEqual(d.state.stars,[4,2,4,1]);
+});
+
+test('renewal keeps live links, but a new host rematches the unfinished game and keeps earlier awards',()=>{
+  const {lobby,host,seats:[,b,c]}=table(3);
+  launch(host,[b,c]);
+  host.post({type:'finish',run:1,scores:[1,2,3,4],assisted:[false,false,false,true]});
+  host.post({type:'next',run:1});
+  launch(host,[b,c],false);
+  const {code,peers,game}=b.state;
+  const renewed=participant(lobby);
+  renewed.post({type:'resume',token:host.welcome.handoffKey,renew:true,code});
+  assert.deepEqual(b.state.peers,peers);
+  assert.equal(b.state.stage,'direct');
+  renewed.post({type:'leave'});
+  assert.equal(b.state.host,1);
+  assert.equal(b.state.stage,'brief');
+  assert.equal(b.state.game,game);
+  assert.deepEqual(b.state.stars,[1,2,3,4]);
+  assert.equal(b.state.rematch,true);
+  assert.deepEqual(b.state.links,[null,'ready','pending',null]);
+  for(const p of [b,c])p.post({type:'ready',run:3});
+  assert.equal(c.state.stage,'brief');
+  wire(b,c);
+  assert.equal(c.state.stage,'direct');
+  b.post({type:'finish',run:2,scores:[5,5,5,5],assisted:[false,false,false,true]});
+  assert.equal(c.state.stage,'direct');
+  const next=participant(lobby);
+  next.post({type:'resume',token:b.welcome.token,code});
+  assert.equal(c.state.host,1);
+  assert.equal(next.state.stage,'brief');
+  assert.equal(next.state.run,4);
+  assert.equal(next.state.links[2],'pending');
+});
+
+test('a browser host runs the shared countdown and moves only the seat that sent the command',()=>{
+  const {host,seats:[,b,c,d]}=table(4);
+  host.post({type:'configure',count:3,difficulty:1,game:'dragon'});
+  launch(host,[b,c,d]);
+  const {PeerRound}=require('../src/round.js');
+  const match=new PeerRound(host.state,459);
+  assert.equal(match.board().countdown,136);
+  const ticks=()=>match.advance(0);
+  match.input(3,{type:'input',run:1,held:1,pressed:1},0);
+  for(let j=0;j<135;j++) ticks();
+  assert.equal(ticks().type,'board');
+  match.input(1,{type:'input',seat:0,run:1,held:1,pressed:1},0);
+  match.input(0,{type:'input',run:0,held:1,pressed:1},0);
+  match.input(3,{type:'input',run:1,held:1,pressed:257},0);
+  ticks();
+  const frame=ticks();
+  assert.equal(frame.type,'frame');
+  assert.deepEqual(frame.round.players.map(p=>p.score),[0,1,0,0]);
+  assert.equal(frame.round.rng,undefined);
+  assert.equal(frame.round.players[1].think,undefined);
+  assert.equal(JSON.stringify(frame).includes(host.welcome.token),false);
+  const packets=[];
+  for(let i=0;i<match.round.game.seconds*60;i++) {
+    const m=ticks();
+    if(m?.type==='finish') packets.push(m);
+  }
+  assert.deepEqual(packets,[{type:'finish',run:1,scores:[0,1,0,0],assisted:[false,false,false,false]}]);
+});
+
+
+test('a guest without WebRTC can join and keep their seat when the host switches to Vercel',()=>{
+  const {lobby,host}=table(1);
+  const guest=participant(lobby);
+  guest.post({type:'join',code:host.welcome.code,rtc:false});
+  assert.deepEqual(host.state.links,['ready','unsupported',null,null]);
+  host.post({type:'start'});
+  assert.equal(host.last.code,'linking');
+  host.post({type:'retry-direct'});
+  assert.equal(host.state.links[1],'unsupported');
+  host.post({type:'use-server'});
+  assert.equal(guest.state.mode,'server');
+  assert.equal(guest.state.members[1],'here');
+});
+
+test('renewal after a real disconnect needs a new handshake, including when the old socket is still open',()=>{
+  const {lobby,host,seats:[,b]}=table();
+  wire(host,b);
+  const old=address(b);
+  lobby.drop(b);
+  const returned=participant(lobby);
+  const {code,handoffKey:token}=b.welcome;
+  returned.post({type:'resume',renew:true,code,token});
+  assert.notEqual(address(returned).peer,old.peer);
+  assert.equal(host.state.links[1],'pending');
+  wire(host,returned);
+  const again=participant(lobby);
+  again.post({type:'resume',renew:true,code,token,relink:true});
+  assert.notEqual(address(again).peer,address(returned).peer);
+  assert.equal(host.state.links[1],'pending');
+});
+
+
+function signalingClock(mode='webrtc',seat=0) {
+  const vm=require('node:vm'), fs=require('node:fs');
+  let now=100,heartbeat;
+  const context=vm.createContext({
+    Date:{now:()=>now}, WebSocket:{OPEN:1,CLOSED:3}, clearInterval,clearTimeout,
+    setInterval(fn) {heartbeat=fn;}
+  });
+  const Connection=vm.runInContext(fs.readFileSync(require.resolve('../src/online.js'),'utf8')+
+    '\nOnline.Connection',context);
+  const events=[];
+  const session=new Connection('',{end:reason=>events.push(reason)},mode);
+  session.seat=seat;
+  const socket={readyState:1,send:m=>events.push(JSON.parse(m).type),close:()=>events.push('close')};
+  session.room={stage:'play'};
+  session.monitor(socket);
+  return {session,events,socket,advance(ms,reply=false) {
+    now+=ms;
+    if(reply) session.received=now;
+    heartbeat();
+  }};
+}
+
+test('a delayed browser timer probes the open socket before abandoning a hosted game',()=>{
+  const {session,events,socket,advance}=signalingClock();
+  advance(19000);
+  assert.deepEqual(events,['ping']);
+  advance(2500,true);
+  assert.equal(session.socket,socket);
+  for(let i=0;i<5;i++) advance(2500);
+  assert.equal(session.socket,null);
+  assert.deepEqual(events.slice(-2),['close','network']);
+});
+
+test('direct seats stagger automatic socket renewals even during play',()=>{
+  const ticks=[];
+  for(let i=0;i<4;i++) {
+    const {session,advance}=signalingClock('webrtc',i);
+    let renewing=false;
+    session.connect=renew=>{renewing=renew;};
+    for(let age=2500;age<300000;age+=2500) {
+      advance(2500,true);
+      if(renewing) {ticks.push(age);break;}
+    }
+  }
+  assert.equal(new Set(ticks).size,4);
+  assert.ok(ticks.every(t=>t>220000 && t<260000));
+  const {session,advance}=signalingClock('server');
+  let renewing=false;
+  session.connect=renew=>{renewing=renew;};
+  advance(255000,true);
+  assert.equal(renewing,false);
+  session.room.stage='result';
+  advance(2500,true);
+  assert.equal(renewing,true);
+});
+
+
+test('a live host renewing onto a restored coordinator keeps the current game and open channels',()=>{
+  const {lobby,host,seats:[,guest]}=table();
+  launch(host,[guest]);
+  const {code,run,peers}=host.state;
+  const checkpoint=lobby.rooms.get(code).snapshot();
+  const next=new Lobby({now:()=>124000});
+  next.rooms.set(code,Room.restore(checkpoint,123456));
+  const renew=old=>{
+    const socket=participant(next);
+    socket.post({type:'resume',code,renew:true,token:old.welcome.handoffKey});
+    return socket;
+  };
+  const sameHost=renew(host);
+  const sameGuest=renew(guest);
+  assert.equal(sameHost.state.stage,'direct');
+  assert.equal(sameGuest.state.run,run);
+  assert.deepEqual(sameGuest.state.peers,peers);
+  assert.deepEqual(sameHost.state.links,['ready','ready',null,null]);
+});
+
+
+test('a short signaling gap preserves a live host, but an absent host still hands off the game',()=>{
+  const {lobby,host,seats:[,guest]}=table();
+  launch(host,[guest]);
+  const {code,run,peers}=host.state;
+  lobby.drop(host);
+  assert.equal(guest.state.stage,'direct');
+  assert.equal(guest.state.host,0);
+  const back=participant(lobby);
+  back.post({type:'resume',code,renew:true,token:host.welcome.handoffKey});
+  assert.equal(back.state.run,run);
+  assert.equal(back.state.stage,'direct');
+  assert.deepEqual(back.state.peers,peers);
+  lobby.drop(back);
+  lobby.rooms.get(code).sweep(123456+21000);
+  assert.equal(guest.state.stage,'brief');
+  assert.equal(guest.state.host,1);
+  assert.equal(guest.state.rematch,true);
+  assert.equal(guest.state.members[0],'away');
+});
+
+test('a restored room waits for its browser host when a guest renews first',()=>{
+  const {lobby,host,seats:[,guest]}=table();
+  launch(host,[guest]);
+  const {code,peers}=host.state;
+  const restored=Room.restore(lobby.rooms.get(code).snapshot(),123456);
+  const next=new Lobby({now:()=>132456});
+  next.rooms.set(code,restored);
+  const returned=participant(next);
+  returned.post({type:'resume',code,renew:true,token:guest.welcome.handoffKey});
+  assert.equal(returned.state.host,0);
+  assert.equal(returned.state.stage,'direct');
+  assert.deepEqual(returned.state.peers,peers);
+  const refreshed=participant(next);
+  refreshed.post({type:'resume',code,token:host.welcome.token});
+  assert.equal(refreshed.state.stage,'brief');
+  assert.equal(refreshed.state.rematch,true);
+});
+
+
+test('a broken peer channel during a signaling gap still gives that guest a computer substitute',()=>{
+  const {lobby,host,seats:[,guest]}=table();
+  launch(host,[guest]);
+  const peer=address(guest);
+  lobby.drop(guest);
+  assert.equal(host.state.links[1],'ready');
+  host.post({type:'wire',...peer,state:'pending'});
+  assert.equal(host.state.links[1],'pending');
+  const match=new (require('../src/round.js').PeerRound)(host.state,132);
+  assert.equal(match.round.players[1].cpu,true);
+  assert.doesNotThrow(()=>host.post({...offer,...peer}));
+  const back=participant(lobby);
+  back.post({type:'resume',code:host.welcome.code,token:guest.welcome.handoffKey,renew:true});
+  assert.notEqual(address(back).peer,peer.peer);
+  wire(host,back);
+  assert.equal(host.state.stage,'direct');
+  assert.equal(host.state.links[1],'ready');
+});
+
+test('a brief direct reconnect clears held keys and lets a player finish their own next stroke',()=>{
+  const {host,seats:[,guest]}=table();
+  host.post({type:'configure',count:3,difficulty:1,game:'dragon'});
+  launch(host,[guest]);
+  const {PeerRound,COUNTDOWN}=require('../src/round.js');
+  const match=new PeerRound(host.state,550);
+  const tick=n=>{for(let j=0;j<n;j++) match.advance(0);};
+  tick(COUNTDOWN);
+  const row=pressed=>match.input(1,{type:'input',pressed,held:pressed,run:1},0);
+  const update=state=>{wire(host,guest,state);match.roster(host.state);};
+  row(1);tick(2);
+  assert.equal(match.round.players[1].score,1);
+  update('pending');
+  tick(50);
+  assert.equal(match.round.players[1].score,1);
+  assert.equal(match.assisted[1],false);
+  update('ready');
+  row(2);tick(2);
+  assert.equal(match.round.players[1].score,2);
+  assert.equal(match.assisted[1],false);
+  update('pending');
+  tick(60);
+  match.roster(host.state);
+  tick(60);
+  assert.equal(match.round.players[1].cpu,true);
+  assert.equal(match.assisted[1],true);
+  update('ready');
+  guest.post({type:'leave'});
+  match.roster(host.state);
+  assert.equal(match.round.players[1].cpu,true);
+});
+
+test('the host sees each steering step and hears each sound once without additional network frames',()=>{
+  const vm=require('node:vm'),fs=require('node:fs');
+  const {host,seats:[,b,c,d]}=table(4);
+  host.post({type:'configure',count:3,difficulty:1,game:'balloons'});
+  launch(host,[b,c,d]);
+  const sent=[],seen=[];
+  let timer,now=0;
+  class Channel {
+    update() {}
+    broadcast(text) {sent.push(JSON.parse(text));}
+    close() {}
+  }
+  const context=vm.createContext({
+    Recess:require('../src/game.js'),RoundSync:require('../src/round.js'),PeerLinks:{Links:Channel},
+    performance:{now:()=>now},crypto:{getRandomValues:()=>[415]},
+    setInterval(fn) {timer=fn;},clearInterval(){}
+  });
+  const Play=vm.runInContext(fs.readFileSync(require.resolve('../src/direct.js'),'utf8')+
+    '\nDirectPlay',context);
+  const play=new Play(0,()=>{},m=>seen.push(m));
+  play.update(host.state);
+  const advance=tick=>{now=tick*1000/60+.01;timer();};
+  for(let i=1;i<=136;i++) advance(i);
+  play.input({type:'input',held:6,pressed:6,run:1});
+  for(let i=137;i<=196;i++) advance(i);
+  const local=seen.filter(m=>m.type==='frame'),remote=sent.filter(m=>m.type==='frame');
+  assert.equal(local.length,60);
+  assert.equal(remote.length,30);
+  assert.deepEqual(local.map(m=>m.round.tick),Array.from({length:60},(_,i)=>i+1));
+  for(const m of remote) assert.equal(m.round.players[0].x,local[m.round.tick-1].round.players[0].x);
+  assert.ok(local[0].round.players[0].x>48);
+  assert.equal(local[0].round.signals[0].type,'water');
+  assert.equal(local[1].round.signals.length,0);
+  const sounds=messages=>messages.flatMap(m=>m.round.signals.map(e=>e.type));
+  assert.deepEqual(sounds(local),sounds(remote));
+  assert.equal(local[0].round.rng,undefined);
+  assert.ok(local[0].round.shots[0].y>local[1].round.shots[0].y);
+  play.close();
+});
+
+test('a moving joystick sends the latest angle at 30 Hz but never delays fire, a reversal or a stop',()=>{
+  const {session,socket}=signalingClock('server');
+  const sent=[];
+  socket.send=data=>sent.push(JSON.parse(data));
+  session.room={stage:'play',run:5,round:{game:{steer:27}}};
+  session.control({held:10,pressed:0,stick:[60,-80]},10);
+  session.control({held:10,pressed:0,stick:[62,-78]},16);
+  session.control({held:10,pressed:0,stick:[75,-65]},45);
+  session.control({held:14,pressed:4,stick:[75,-65]},46);
+  session.control({held:10,pressed:0,stick:[75,-65]},48);
+  session.control({held:17,pressed:0,stick:[-75,65]},50);
+  session.control({held:0,pressed:0,stick:null},51);
+  assert.deepEqual(sent.map(m=>[m.held,m.stick]),[
+    [10,[60,-80]],[10,[75,-65]],[14,[75,-65]],[10,[75,-65]],[17,[-75,65]],[0,undefined]
+  ]);
+  assert.equal(sent[2].pressed,4);
+});
+
+test('only a local WebRTC host can sample every joystick update without sending traffic',()=>{
+  for(const seat of [0,1]) {
+    const {session,events}=signalingClock('webrtc',seat);
+    const angles=[];
+    session.direct={input:message=>angles.push(message.stick)};
+    session.room={stage:'play',run:6,host:1,round:{game:{steer:27}}};
+    for(let i=0;i<3;i++)session.control({held:10,pressed:0,stick:[60+i,-80+i]},12+8*i);
+    assert.deepEqual(angles,seat===1?[[60,-80],[61,-79],[62,-78]]:[[60,-80]]);
+    assert.deepEqual(events,[]);
+  }
+});
+
+test('four simultaneous joystick and button streams replay identically online and locally on all shared fields',()=>{
+  const game=require('../src/game.js'),{Hub}=require('../src/input.js');
+  const {PeerRound,COUNTDOWN,frame}=require('../src/round.js');
+  const fields=game.catalog.filter(g=>g.bounds);
+  assert.equal(fields.length,11);
+  const directions=[[80,60],[100,0],[60,-80],null,[-80,60],[-50,-30],[0,75],null];
+  for(const g of fields) {
+    const {host,seats:[,b,c,d]}=table(4);
+    host.post({type:'configure',count:3,difficulty:1,game:g.id});
+    launch(host,[b,c,d]);
+    const peer=new PeerRound(host.state,356);
+    const local=game.create(g.id,{humans:4,seed:356});
+    const hub=new Hub();
+    for(let i=0;i<COUNTDOWN;i++) peer.advance(0);
+    for(let n=0;!local.done && n<5400;n++) {
+      const now=n*1000/game.FPS;
+      if(n%17===0) {
+        for(let seat=0;seat<4;seat++) {
+          const phase=n/17+seat*2;
+          hub.tilt(seat,directions[phase%directions.length]);
+          hub.set('primary'+seat,seat,phase%5<3?game.ACTION:0);
+          hub.set('trick'+seat,seat,g.prank && phase%11===4?game.TRICK:0);
+        }
+      }
+      const controls=hub.scan(false,g.steer);
+      if(n%17===0) controls.forEach((cmd,i)=>peer.input(i,{type:'input',run:host.state.run,...cmd},now));
+      game.step(local,controls);
+      peer.advance(now);
+      if(local.done || n%120===0) assert.deepEqual(frame(peer.round),frame(local),g.id+' at tick '+n);
+    }
+    assert.equal(peer.stage,'result',g.id);
+  }
+});

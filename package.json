@@ -1,0 +1,19 @@
+{
+  "name": "goldfish-recess",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Cantonese multiplayer schoolyard party games",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "start": "node tools/build.mjs && node server/main.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@vercel/functions": "4.0.5",
+    "qrcode-generator": "2.0.4",
+    "ws": "8.23.4"
+  }
+}

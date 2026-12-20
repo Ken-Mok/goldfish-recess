@@ -1,0 +1,210 @@
+"""Verify controls and private prompts across a live four-seat room."""
+import argparse
+import os
+
+from playwright.sync_api import sync_playwright
+from browser_smoke import fits, stick_point
+from online_smoke import click, create_room, wait
+
+
+OBSERVE = """() => {
+    const draw=Arena.Screen.prototype.draw;
+    Arena.Screen.prototype.draw=function(s){
+        window.board=s;
+        if(!window.report || report.id!==s.id) {
+            window.report={id:s.id,seat:this.seat,seen:[],secret:true};
+        }
+        if(s.id==='shells'){
+            if(s.throws.length) report.thrown=s.throws[0].to;
+            if(s.players[1].hurt) report.hit=true;
+            if(s.tide && !report.limit) report.limit=s.tide.limit;
+            if(s.players[2].wash) report.swept=true;
+            if(report.swept && !s.players[2].wash && s.players[2].y>=170) report.returned=true;
+            if(s.players[3].wash) report.unsafe=true;
+            const {dir,dy}=s.players[3];
+            if(Math.abs(dir+.6)<.026 && Math.abs(dy-.8)<.026) report.diagonal=true;
+            if(report.diagonal && !dir && !dy) report.stopped=true;
+            if('nextWave' in s) report.secret=false;
+        }
+        if(s.id==='lights'){
+            if(s.players[1].reaction==='block') report.blocked=true;
+            const runner=s.players[0];
+            if(s.phase==='green' && runner.dash>s.tick && (runner.dir || runner.dy)) report.sprinted=true;
+            if(s.phase==='yellow' && (runner.dir || runner.dy)) {
+                report.yellow=true;report.before=runner.score;
+            }
+            if(report.yellow && s.phase==='red' && s.fx.some(f=>f.seat===0 && f.value===-3)) {
+                report.penalty=runner.score;
+            }
+            if('switch' in s || 'lightPlan' in s) report.secret=false;
+        }
+        if(s.id==='memory' && s.index===0){
+            if(s.phase==='show' && s.display>=0) report.seen[s.display]=s.patterns[this.seat][s.display];
+            if(s.phase==='play' && (s.players.some(p=>p.answers.some(Boolean) || p.score>0)
+                || s.patterns.some(row=>row.some(Boolean)) || s.sequence.some(Boolean))) report.secret=false;
+            if(s.phase==='reveal') report.scores=s.players.map(p=>p.score);
+        }
+        draw.call(this,s);
+    };
+}"""
+
+
+def play(browser,url,server=False):
+    pages,errors=[],[]
+    try:
+        for i in range(4):
+            touch=i in (1,3)
+            page=browser.new_page(viewport={"width":390,"height":844} if touch else {"width":912,"height":650},
+                                  is_mobile=touch,has_touch=touch,reduced_motion="reduce")
+            pages.append(page)
+            page.on("pageerror",lambda e:errors.append(str(e)))
+            page.set_default_timeout(15000)
+            if i==0:
+                host=page
+                page.goto(url)
+                click(page,"online")
+                create_room(page,server)
+            else:
+                page.goto(url+'#join='+code)
+            wait(page,"#code")
+            code=page.locator("#code").inner_text()
+            page.evaluate(OBSERVE)
+        second,third,fourth=pages[1:]
+        wait(host,".person.here:nth-child(4)")
+
+        def start(game,title):
+            host.locator('#room-game').select_option(game)
+            wait(fourth,f'.instructions:has-text("{title}")')
+            click(host,"start-room")
+            for client in pages:
+                wait(client,".panel-brief")
+                fits(client)
+                click(client,"ready-room")
+            for client in pages:
+                wait(client,"#field")
+                client.locator("#count").wait_for(state="hidden")
+                fits(client)
+
+        def finish():
+            rows=[]
+            for i,client in enumerate(pages):
+                wait(client,".panel-result",45000)
+                row=client.locator(".standing strong").all_inner_texts()
+                if not rows:
+                    rows=row
+                assert rows==row and len(row)==4
+                assert client.evaluate("report.seat")==i
+                assert client.evaluate("report.secret")
+            click(host,"next-room")
+            wait(host,".panel-final")
+            click(host,"back-lobby")
+            for client in pages:
+                wait(client,"#code")
+            assert not errors,errors
+
+        start("shells","搶灘執貝殼")
+        host.keyboard.down("w")
+        host.keyboard.down("d")
+        host.wait_for_function("() => board.players[0].hasBall",timeout=3500)
+        host.keyboard.up("w")
+        host.keyboard.up("d")
+        host.keyboard.press("Space")
+        third.keyboard.down("ArrowUp")
+        cdp=fourth.context.new_cdp_session(fourth)
+        cdp.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[stick_point(fourth,0,-.6,.8)]})
+        fourth.wait_for_function("() => board.players[3].y>184 && board.players[2].y<88")
+        third.keyboard.up("ArrowUp")
+        cdp.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})
+        for client in pages:
+            client.wait_for_function("() => report.returned")
+            assert client.evaluate("report.diagonal && report.stopped"), "Guest joystick angle or release missing"
+            assert client.evaluate("report.thrown===1 && report.hit && !report.unsafe")
+        assert len({client.evaluate("report.limit") for client in pages})==1
+        print("All four screens saw the joystick angle, stop, ball hit, tide and return.",flush=True)
+        finish()
+
+        start("lights","紅綠燈衝刺")
+        host.keyboard.press("e")
+        second.locator('.prank-key[data-state="defend"]').tap(timeout=2500)
+        host.wait_for_function("() => report.blocked")
+        host.wait_for_function("() => board.phase==='green'")
+        # Aim at visible coins. Keep steering through yellow into the next red.
+        held=set()
+        for attempt in range(20):
+            keys=host.evaluate("""() => {
+                if(board.phase!=='green') return null;
+                const p=board.players[0];
+                const rank=o=>Math.hypot(o.x-p.x,o.y-p.y);
+                const coin=board.objects.slice().sort((a,b)=>rank(a)-rank(b))[0];
+                if(!coin) return ['d'];
+                const dx=coin.x-p.x,dy=coin.y-p.y;
+                return [Math.abs(dx)>7 && (dx<0?'a':'d'),Math.abs(dy)>7 && (dy<0?'w':'s')].filter(Boolean);
+            }""")
+            if keys is None:
+                break
+            for key in held-set(keys):
+                host.keyboard.up(key)
+            for key in set(keys)-held:
+                host.keyboard.down(key)
+            held=set(keys)
+            if not attempt:
+                host.keyboard.press("Space")
+            host.wait_for_timeout(80)
+        for key in held:
+            host.keyboard.up(key)
+        host.wait_for_function("() => board.phase==='yellow'")
+        last="a" if host.evaluate("board.players[0].x>192") else "d"
+        host.keyboard.down(last)
+        host.wait_for_function("() => report.penalty!==undefined")
+        host.keyboard.up(last)
+        for client in pages:
+            client.wait_for_function("() => report.blocked && report.sprinted && report.yellow && report.penalty!==undefined")
+            assert client.evaluate("report.penalty===Math.max(0,report.before-3)"), client.evaluate("report")
+        print("A guest blocked by touch. Four screens agreed on a sprint, a yellow run and a red penalty.",flush=True)
+        finish()
+
+        start("memory","黑板記憶王")
+        rows=[]
+        for client in pages:
+            client.wait_for_function("() => board.phase==='play'")
+            row=client.evaluate("report.seen")
+            assert len(row)==3 and all(row)
+            rows.append(row)
+        assert len({tuple(row) for row in rows})==4
+        for i,(client,row) in enumerate(zip(pages,rows)):
+            if i%2:
+                # All three taps arrive before the next browser repaint.
+                client.evaluate("""row=>{
+                    for(const bit of row) for(const type of ['keydown','keyup']) {
+                        const code=({1:'KeyA',2:'KeyD',4:'Space'})[bit];
+                        document.body.dispatchEvent(new KeyboardEvent(type,{bubbles:true,cancelable:true,code}));
+                    }
+                }""",row)
+            else:
+                for bit in row:
+                    client.keyboard.press({1:"a",2:"d",4:"Space"}[bit])
+                    client.wait_for_timeout(50)
+        for client in pages:
+            client.wait_for_function("() => report.scores")
+            scores=client.evaluate("report.scores")
+            assert scores==[5]*4, (rows,scores)
+        print("Every seat remembered its own row. All four got full credit at reveal.",flush=True)
+        finish()
+        for client in reversed(pages):
+            click(client,"exit-room")
+    finally:
+        for client in pages:
+            client.context.close()
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("url",nargs="?",default="http://127.0.0.1:46734/")
+    parser.add_argument("--server",action="store_true")
+    args=parser.parse_args()
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+        try:
+            play(browser,args.url.rstrip("/")+"/",args.server)
+        finally:
+            browser.close()

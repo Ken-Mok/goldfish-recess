@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=yes">
+  <meta name="theme-color" content="#39b5f7">
+  <title>金魚小息派對 · Goldfish Recess</title>
+  <meta name="description" content="十五款原創像素小遊戲。1 至 4 人同機，或者約 2 至 4 人連線，用鍵盤、手掣同觸控都玩得。">
+  <meta property="og:title" content="金魚小息派對 · Goldfish Recess">
+  <meta property="og:description" content="小息鐘響！一個人玩，或者約埋朋友連機玩十五款校園小遊戲。">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_HK">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+  <main id="arcade">
+    <canvas id="campus" aria-hidden="true"></canvas>
+    <header id="tools" aria-label="遊戲工具">
+      <button type="button" id="party" data-act="party" class="utility labelled">同機多人</button>
+      <div class="utilities">
+        <button type="button" id="records" data-act="records" class="utility" aria-label="成績冊"></button>
+        <button type="button" id="help" data-act="help" class="utility" aria-label="玩法說明"></button>
+        <button type="button" id="sound" data-act="sound" class="utility" aria-label="開聲"></button>
+        <button type="button" id="expand" data-act="expand" class="utility" aria-label="全螢幕"></button>
+      </div>
+    </header>
+    <section id="home" aria-labelledby="game-title">
+      <h1 id="game-title" class="sr-only">金魚小息派對 Goldfish Recess</h1>
+      <canvas aria-hidden="true" id="title-art" width="390" height="170"></canvas>
+      <div id="main-menu" class="stack" role="group" aria-label="選擇遊戲模式"></div>
+      <div class="menu-help" id="menu-help"></div>
+    </section>
+    <section id="match" hidden aria-label="比賽"></section>
+    <div id="shade" hidden>
+      <section id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"></section>
+    </div>
+    <div id="audio-note" role="status" hidden></div>
+    <div class="sr-only" id="announcer" role="status" aria-live="polite"></div>
+    <noscript>開啟 JavaScript 就可以玩金魚小息派對。</noscript>
+  </main>
+  <script src="src/yard.js"></script>
+  <script src="src/playground.js"></script>
+  <script src="src/activities.js"></script>
+  <script src="src/beach.js"></script>
+  <script src="src/tricks.js"></script>
+  <script src="src/game.js"></script>
+  <script src="src/round.js"></script>
+  <script src="src/pixels.js"></script>
+  <script src="src/title.js"></script>
+  <script src="src/classmates.js"></script>
+  <script src="src/scenery.js"></script>
+  <script src="src/icons.js"></script>
+  <script src="src/sound.js"></script>
+  <script src="src/yard-art.js"></script>
+  <script src="src/festival-art.js"></script>
+  <script src="src/prank-art.js"></script>
+  <script src="src/arena.js"></script>
+  <script src="src/input.js"></script>
+  <script src="src/phone.js"></script>
+  <script src="src/peers.js"></script>
+  <script src="src/direct.js"></script>
+  <script src="src/online.js"></script>
+  <script src="src/room-ui.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,573 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {Lobby,Room,COUNTDOWN,REJOIN_MS,IDLE_MS}=require('../server/rooms.js');
+const Game=require('../src/game.js');
+
+function peer() {
+  return {
+    packets:[],closures:[],
+    send(text) {
+      const packet=JSON.parse(text);
+      if(packet.type==='frame') this.frame=packet.round;
+      else this.packets.push(packet);
+    },
+    get welcome() {return this.packets.find(p=>p.type==='welcome');},
+    get last() {return this.packets.at(-1);},
+    close(code) {this.closures.push(code);}
+  };
+}
+function group(n=4) {
+  let now=0;
+  const lobby=new Lobby({now:()=>now});
+  const players=Array.from({length:n},peer);
+  const host=players[0];
+  lobby.message(host,{type:'create'});
+  const {code}=host.welcome;
+  const room=host.room;
+  for(const client of players.slice(1)) lobby.message(client,{type:'join',code});
+  const tick=n=>{for(let i=0;i<n;i++) {now+=1000/60;lobby.step();}};
+  const send=(client,type,data={})=>lobby.message(client,{type,run:room.run,...data});
+  const start=(game='',count=3)=>{
+    send(host,'configure',{count,difficulty:1,game});
+    send(host,'start');
+  };
+  const launch=()=>{
+    for(const client of players) send(client,'ready');
+    tick(COUNTDOWN);
+    assert.equal(room.stage,'play');
+  };
+  return {lobby,players,room,host,send,tick,start,launch,advance:ms=>{now+=ms;lobby.sweep();}};
+}
+test('rooms have four seats, distinct codes, isolated settings and private credentials',()=>{
+  const {lobby,players,host,room,send}=group();
+  assert.match(room.code,/^[A-HJ-NP-Z2-9]{6}$/);
+  assert.equal(new Set(players.map(p=>p.welcome.token)).size,4);
+  for(const p of players) {
+    assert.deepEqual(p.last.members,['here','here','here','here']);
+    for(const other of players.filter(q=>q!==p))
+      assert.ok(!JSON.stringify(p.packets).includes(other.welcome.token));
+  }
+  const other=peer();
+  send(other,'join',{code:room.code});
+  assert.equal(other.last.code,'full');
+  send(other,'join',{code:'BAD123'});
+  assert.equal(other.last.code,'missing');
+  send(other,'create');
+  assert.notEqual(room.code,other.room.code);
+  send(other,'start');
+  assert.equal(other.last.code,'alone');
+  send(players[2],'configure',{count:9,difficulty:0,game:'buns'});
+  assert.equal(players[2].last.code,'host');
+  send(host,'configure',{count:5,difficulty:0,game:'buns'});
+  assert.equal(room.options.game,'buns');
+  assert.equal(other.room.options.game,'');
+  send(host,'configure',{count:100,difficulty:0,game:'bogus'});
+  assert.equal(host.last.code,'settings');
+  assert.equal(room.options.count,5);
+  send(other,'leave');
+  assert.equal(lobby.rooms.size,1);
+});
+
+test('only ready seats launch and the server applies each tap to its sender exactly once',()=>{
+  const {players,host,send,room,tick,start,advance}=group(2);
+  start('dragon');
+  send(players[1],'start');
+  assert.equal(players[1].last.code,'host');
+  send(host,'ready');
+  send(players[1],'ready',{run:0});
+  assert.equal(room.stage,'brief');
+  const late=peer();send(late,'join',{code:room.code});
+  assert.equal(late.last.code,'started');
+  send(players[1],'ready');
+  assert.equal(room.stage,'countdown');
+  send(host,'input',{pressed:1,held:1});
+  tick(COUNTDOWN);
+  assert.deepEqual(room.round.players.map(p=>p.cpu),[false,false,true,true]);
+  send(host,'input',{pressed:64,held:1}); // Outside all six valid control bits.
+  send(players[1],'input',{held:1,pressed:1,seat:0,score:999,stars:999});
+  tick(10);
+  assert.deepEqual(host.frame.players.slice(0,2).map(p=>p.score),[0,1]);
+  assert.deepEqual(room.stars,[0,0,0,0]);
+  assert.equal(room.slots[1].held,1);
+  advance(1500);tick(1);
+  assert.equal(room.slots[1].held,0);
+  send(players[1],'input',{run:0,pressed:2,held:2});tick(8);
+  assert.equal(room.round.players[1].score,1);
+});
+
+test('the beach accepts diagonal input per seat and reveals tides only at the warning',()=>{
+  const {host,room,tick,start,launch,send,players}=group();
+  start('shells');launch();tick(4);
+  const [a,b,c]=room.round.players;
+  const {x,y}=a;
+  send(host,'input',{held:9,pressed:9,seat:1});
+  send(players[1],'input',{held:16,pressed:16});
+  send(players[2],'input',{held:17,pressed:128});
+  tick(12);
+  assert.ok(a.x<x && a.y<y && b.y>y && c.y===y);
+  assert.equal(host.frame.nextWave,undefined);
+  assert.equal(host.frame.tide,null);
+  while(!host.frame.tide && !room.round.done) tick(2);
+  assert.ok(host.frame.tide.limit>120 && host.frame.tide.rise>room.round.tick);
+});
+test('an older one-axis beach checkpoint keeps its score and accepts a new wave',()=>{
+  const {room,tick,start,launch}=group(2);
+  start('shells');launch();tick(155);
+  const old=room.snapshot(),s=old.round;
+  delete s.tide;delete s.nextWave;delete s.throws;delete s.balls;
+  s.players[0].score=6;
+  for(const p of s.players) {delete p.vy;delete p.goalY;}
+  for(const o of s.objects) delete o.y;
+  const r=Room.restore(old,100).round;
+  assert.equal(r.players[0].score,6);
+  assert.ok(r.balls?.length);
+  while(!r.tide && !r.done) Game.step(r);
+  assert.ok(r.tide && r.players.every(p=>Number.isFinite(p.y)));
+});
+test('a past memory checkpoint retains earned points without grading partially scored answers twice',()=>{
+  const {room,start,launch,tick}=group();
+  start('memory');launch();tick(140);
+  const old=room.snapshot(),r=old.round;
+  delete r.patterns;
+  const a=r.players[0],key=r.sequence[0];
+  a.score=4;a.answers=[key];a.good=.3;
+  r.fx=[{value:1,seat:0}];
+  const s=Room.restore(old,100).round;
+  assert.equal(s.players[0].score,3);
+  assert.equal(s.players[0].good,0);
+  assert.deepEqual(s.fx,[]);
+  while(s.phase==='play') Game.step(s);
+  assert.equal(s.players[0].score,4);
+});
+test('traffic switches stay private and old races can finish after a renewal',()=>{
+  const {host,room,tick,start,launch}=group();
+  start('lights');launch();tick(136);
+  assert.equal(host.frame.phase,'green');
+  assert.equal(host.frame.switch,undefined);
+  assert.equal(host.frame.lightPlan,undefined);
+  const old=room.snapshot();
+  delete old.round.lightPlan;delete old.round.phaseAt;
+  const r=Room.restore(old,100).round;
+  while(!r.done) Game.step(r);
+  assert.equal(r.phase,'red');
+});
+
+test('a dropped seat is reserved, computer-controlled and restored with a single-use key',()=>{
+  const {lobby,players,host,send,room,tick,start,launch,advance}=group();
+  const token=host.welcome.token;
+  start('shells');launch();tick(4);
+  lobby.drop(host);
+  assert.equal(room.host,1);
+  assert.equal(players[1].last.members[0],'away');
+  assert.equal(room.round.players[0].cpu,false);
+  assert.equal(players[1].last.assisted[0],false);
+  tick(91);
+  assert.equal(room.round.players[0].cpu,true);
+  assert.equal(players[1].last.assisted[0],true);
+  advance(REJOIN_MS-1700);
+  const replacement=peer();
+  send(replacement,'resume',{code:room.code,token});
+  assert.equal(replacement.welcome.seat,0);
+  assert.notEqual(replacement.welcome.token,token);
+  assert.equal(room.round.players[0].cpu,false);
+  assert.equal(room.host,1);
+  const stray=peer();send(stray,'resume',{code:room.code,token});
+  assert.equal(stray.last.code,'expired');
+  send(stray,'resume',{code:room.code,token:replacement.welcome.token});
+  assert.deepEqual(replacement.closures,[4001]);
+  assert.equal(stray.seat,0);
+  lobby.drop(stray);
+  advance(REJOIN_MS);
+  assert.equal(room.slots[0],null);
+  send(host,'resume',{code:room.code,token:stray.welcome.token});
+  assert.equal(host.last.code,'expired');
+});
+
+test('a quick server rejoin leaves the next stroke to the player and keeps the round unassisted',()=>{
+  const {lobby,players,room,start,launch,tick,send}=group();
+  const guest=players[1];
+  start('dragon');launch();
+  room.round.next=99; // Isolate paddles from a random current during reconnection.
+  send(guest,'input',{held:Game.LEFT,pressed:Game.LEFT});
+  tick(2);
+  const p=room.round.players[1];
+  assert.equal(p.score,1);
+  lobby.drop(guest);
+  tick(60);
+  assert.equal(p.cpu,false);
+  assert.equal(p.score,1);
+  const replacement=peer();
+  send(replacement,'resume',{code:room.code,token:guest.welcome.token});
+  send(replacement,'input',{held:Game.RIGHT,pressed:Game.RIGHT});
+  tick(38);
+  assert.equal(p.score,2);
+  assert.equal(p.cpu,false);
+  assert.equal(room.partyAssisted[1],false);
+  send(replacement,'leave');
+  assert.equal(p.cpu,true);
+  assert.equal(room.assisted[1],true);
+});
+
+test('a dropped phone immediately releases its joystick and fire before the takeover timer expires',()=>{
+  const {lobby,players,room,start,launch,tick,send}=group();
+  start('balloons');launch();
+  const p=room.round.players[2];
+  send(players[2],'input',{held:6,pressed:4,stick:[80,0]});
+  tick(1);
+  assert.ok(p.x>240);
+  const x=p.x;
+  lobby.drop(players[2]);
+  tick(90);
+  assert.equal(p.x,x);
+  assert.equal(p.dir,0);
+  assert.equal(p.cpu,false);
+  assert.ok(!room.round.shots.some(shot=>shot.i===2));
+  tick(1);
+  assert.equal(p.cpu,true);
+  assert.equal(room.assisted[2],true);
+});
+
+test('departing a brief cannot block ready players, timed-out rooms and empty rooms disappear',()=>{
+  const {lobby,room,host,players,start,advance,send}=group(2);
+  start('orders');send(host,'ready');
+  send(players[1],'leave');
+  assert.equal(room.stage,'countdown');
+  lobby.drop(host);
+  advance(REJOIN_MS);
+  assert.equal(lobby.rooms.size,0);
+  const idle=group(1);
+  idle.advance(IDLE_MS+1);
+  assert.equal(idle.lobby.rooms.size,0);
+  assert.deepEqual(idle.host.closures,[4002]);
+});
+test('a relay can deliver several ordered memory taps in one simulation tick',()=>{
+  const {host,room,start,launch,send,tick}=group();
+  start('memory');launch();
+  const s=room.round;
+  while(s.phase==='show') tick(1);
+  for(const pressed of [2,2,4]) {
+    send(host,'input',{held:pressed,pressed});
+    send(host,'input',{held:0,pressed:0});
+  }
+  tick(2);
+  assert.deepEqual(s.players[0].answers,[2,2,4]);
+  assert.deepEqual(host.frame.players[0].answers,[0,0,0]);
+  assert.equal(s.players[0].score,0);
+});
+test('each seat has its own prompts, with no pattern or choices available during a reconnect',()=>{
+  const {players,host,room,start,launch,send,tick,lobby}=group();
+  start('memory');launch();
+  const seen=players.map(()=>[]);
+  while(host.frame?.phase!=='play') {
+    tick(2);
+    const view=host.frame;
+    assert.ok(view.patterns);
+    for(const [i,row] of view.patterns.entries()) {
+      assert.ok(row.filter(Boolean).length<=1);
+      if(view.phase==='show' && view.display>=0) seen[i][view.display]=row[view.display];
+    }
+  }
+  assert.ok(host.frame.patterns.flat().every(n=>!n));
+  for(let i=0;i<4;i++) send(players[i],'input',{held:0,pressed:seen[i][0]});
+  tick(2);
+  const {token}=players[2].welcome;
+  lobby.drop(players[2]);players[2]=peer();
+  send(players[2],'resume',{token,code:room.code});
+  const view=players[2].last.round;
+  assert.ok(view.patterns.flat().every(n=>!n));
+  for(const p of view.players) assert.deepEqual(p.answers,[0]);
+  for(let j=1;j<3;j++) {
+    for(let i=0;i<4;i++) send(players[i],'input',{held:0,pressed:seen[i][j]});
+    tick(2);
+  }
+  assert.deepEqual(host.frame.players.map(p=>p.score),[5,5,5,5]);
+  assert.deepEqual(host.frame.patterns,seen);
+});
+test('copying the public answer row cannot earn points in memory',()=>{
+  const {players,host,room,start,launch,send,tick}=group();
+  start('memory');launch();
+  room.round=Game.create('memory',{seed:18,humans:4});
+  const seen=[];
+  while(host.frame?.phase!=='play') {
+    tick(2);
+    const {phase,display,sequence}=host.frame;
+    if(phase==='show' && display>=0) seen[display]=sequence[display];
+  }
+  assert.equal(seen.length,3);
+  for(const key of seen) {
+    send(host,'input',{held:0,pressed:key});tick(2);
+    const copied=players[1].frame.players[0].answers?.at(-1);
+    if(copied) send(players[1],'input',{held:0,pressed:copied});
+    tick(2);
+  }
+  while(host.frame.phase==='play') tick(2);
+  assert.deepEqual(host.frame.players.map(p=>p.score),[5,0,0,0]);
+  assert.deepEqual(host.frame.players[0].answers,seen);
+});
+
+test('round snapshots do not leak sealed choices, future cues or private AI state',()=>{
+  for(const id of ['math','treasure','fishing','memory','music','orders','hoops','parcel']) {
+    const {host,room,start,launch,send,tick}=group(2);
+    start(id);launch();
+    send(host,'input',{held:2,pressed:2});tick(2);
+    const view=host.frame;
+    for(const key of ['rng','botRng','menu','targets','biteAt','answer','phaseTick','fuse']) assert.equal(key in view,false);
+    if(id==='parcel') assert.equal(view.remaining,null);
+    for(const p of view.players) {
+      for(const key of ['plan','think','goal','catchAt','aim']) assert.equal(key in p,false);
+    }
+    if(id==='treasure') {
+      assert.ok(room.round.decoys.length>0);
+      assert.equal(view.decoys,undefined);
+      assert.ok(view.objects.every(o=>!o.warn));
+    }
+    if(id==='math') {
+      assert.equal(view.players[0].answer,true);
+      assert.equal(room.round.players[0].answer,2);
+      tick(144);
+      assert.equal(host.frame.players[0].answer,2);
+    }
+    if(id==='memory') assert.equal(view.sequence.filter(Boolean).length,1);
+    if(id==='music') assert.ok(view.objects.length<room.round.objects.length);
+  }
+});
+
+test('the server assigns a wave to the leading rival and accepts a block only from their seat',()=>{
+  const {host,players,start,send,launch,tick,room}=group();
+  start('dragon');launch();
+  send(players[2],'input',{held:1,pressed:1});tick(2);
+  send(host,'input',{held:4,pressed:4,seat:2});tick(2);
+  for(const player of players) {
+    assert.equal(player.frame.players[2].incoming.from,0);
+    assert.equal(player.frame.players[0].incoming,null);
+  }
+  send(players[3],'input',{held:4,pressed:4,seat:2});tick(6);
+  assert.ok(room.round.players[2].incoming);
+  send(players[2],'input',{held:4,pressed:4});tick(4);
+  for(const player of players) {
+    assert.equal(player.frame.players[2].reaction,'block');
+    assert.equal(player.frame.players[2].chain,1);
+  }
+});
+
+test('a fifteen-round online party awards stars once per round and reuses the room',()=>{
+  const {players,room,start,host,send,launch,tick}=group();
+  start('',15);
+  assert.equal(new Set(room.games).size,15);
+  let expected=[0,0,0,0];
+  for(let i=0;i<15;i++) {
+    assert.equal(room.turn,i);
+    launch();
+    tick(Math.ceil((room.round.game.seconds??90)*60)+2);
+    assert.equal(room.stage,'result');
+    expected=Game.addScores(expected,room.scores);
+    for(const p of players) assert.deepEqual(p.last.stars,expected);
+    send(players[1],'next');
+    assert.equal(room.stage,'result');
+    send(host,'next');
+  }
+  assert.equal(room.stage,'final');
+  send(host,'lobby');
+  assert.equal(room.stage,'lobby');
+  assert.deepEqual(room.stars,[0,0,0,0]);
+  assert.equal(room.online(),4);
+});
+test('checkpoints preserve both random streams and the exact mid-game simulation for all games',()=>{
+  for(const game of Game.catalog) {
+    const {room,start,launch,tick}=group(2);
+    start(game.id);launch();tick(380);
+    const snapshot=room.snapshot();
+    const restored=Room.restore(snapshot,100);
+    assert.ok(restored.slots.every(slot=>!slot || !slot.client));
+    assert.ok(!JSON.stringify(snapshot).includes('packets'));
+    for(let i=0;i<300;i++) {
+      Game.step(room.round);Game.step(restored.round);
+    }
+    assert.deepEqual(restored.snapshot().round,room.snapshot().round,game.id);
+  }
+});
+
+test('older bomb and racing checkpoints resume under the new rules without losing scores',()=>{
+  for(const id of ['parcel','dragon','buns']) {
+    const {room,start,launch,tick}=group(2);
+    start(id);launch();tick(10);
+    const snapshot=room.snapshot(),r=snapshot.round;
+    r.players[0].score=7;
+    if(id==='parcel') {
+      delete r.phaseTick;delete r.flight;delete r.recipient;
+      Object.assign(r,{remaining:25.2,fuse:2.93,previous:0,arrival:0});
+    } else {
+      for(const p of r.players) {
+        delete p.readyAt;delete p.safeUntil;delete p.hitUntil;delete p.incoming;
+      }
+    }
+    const restored=Room.restore(snapshot,100).round;
+    assert.equal(restored.players[0].score,7);
+    assert.equal(restored.owner,r.owner);
+    assert.equal('fuse' in restored,false);
+    if(id!=='parcel') assert.equal(restored.players[0].readyAt,0);
+    for(let i=0;i<90*Game.FPS && !restored.done;i++) Game.step(restored);
+    assert.ok(restored.done);
+  }
+});
+
+test('socket renewals do not prevent an unused lobby from expiring',()=>{
+  const {host,room,lobby,advance,send}=group(1);
+  let current=host;
+  for(let i=0;i<5;i++) {
+    advance(230_000);
+    const next=peer();
+    send(next,'resume',{code:room.code,token:current.welcome.token});
+    assert.equal(next.seat,0);
+    current=next;
+  }
+  advance(51_000);
+  assert.equal(lobby.rooms.size,0);
+  assert.deepEqual(current.closures,[4002]);
+});
+
+test('an automatic handoff can retry a lost welcome without reusing a tab rejoin key',()=>{
+  const {lobby,host,room,send,players,advance}=group(2);
+  const {code,token,handoffKey}=host.welcome;
+  assert.equal(typeof handoffKey,'string');
+  assert.notEqual(handoffKey,token);
+  assert.ok(!JSON.stringify(players[1].packets).includes(handoffKey));
+  const wrong=peer();
+  send(wrong,'resume',{code,token,renew:true});
+  assert.equal(wrong.last.code,'expired');
+  send(wrong,'resume',{code,token:handoffKey});
+  assert.equal(wrong.last.code,'expired');
+  const request={code,token:handoffKey,renew:true};
+  const lost=peer(),again=peer();
+  send(lost,'resume',request);
+  // The tab never received this welcome. Retry with the same in-memory key.
+  lobby.drop(lost);
+  advance(500);
+  send(again,'resume',request);
+  assert.equal(again.welcome.seat,0);
+  assert.equal(again.welcome.token,token);
+  assert.equal(again.welcome.handoffKey,handoffKey);
+  assert.equal(room.online(),2);
+  const reload=peer();
+  send(reload,'resume',{code,token});
+  assert.notEqual(reload.welcome.token,token);
+  assert.notEqual(reload.welcome.handoffKey,handoffKey);
+  send(wrong,'resume',request);
+  assert.equal(wrong.last.code,'expired');
+  const current=reload.welcome.handoffKey;
+  send(reload,'leave');
+  const afterLeave=peer();
+  send(afterLeave,'resume',{code,token:current,renew:true});
+  assert.equal(afterLeave.last.code,'expired');
+  assert.equal(room.online(),1);
+});
+
+test('healthy handoffs retain the active seat, ready choice, input and host role',()=>{
+  const {room,host,players,send,start,tick}=group(2);
+  const {code,handoffKey}=host.welcome;
+  const request={code,token:handoffKey,renew:true};
+  start('dragon');
+  send(host,'ready');
+  const first=peer();
+  send(first,'resume',request);
+  assert.equal(room.ready[0],true);
+  send(players[1],'ready');
+  tick(COUNTDOWN);
+  send(first,'input',{pressed:1,held:1});
+  const second=peer();
+  send(second,'resume',request);
+  tick(2);
+  assert.equal(second.frame.players[0].score,1);
+  assert.equal(room.host,0);
+  assert.equal(room.online(),2);
+  assert.equal(room.assisted[0],false);
+  assert.deepEqual(first.closures,[1012]);
+});
+
+test('a remote turn before the next game tick replaces both old axes and keeps an action tap',()=>{
+  const {room,tick,start,launch,send,players}=group();
+  start('shells');launch();
+  const p=room.round.players[1],{x,y}=p;
+  send(players[1],'input',{held:Game.UP|Game.LEFT|Game.ACTION,pressed:Game.UP|Game.LEFT|Game.ACTION});
+  send(players[1],'input',{held:Game.RIGHT,pressed:Game.RIGHT});
+  tick(1);
+  assert.ok(p.x>x);
+  assert.equal(p.y,y);
+  assert.ok(p.cd>0);
+});
+
+test('remote sticks preserve angle, tap and release on the assigned seat and reject malformed vectors',()=>{
+  const {room,tick,start,launch,send,players,advance}=group();
+  start('shells');launch();
+  const p=room.round.players[1],initial={x:p.x,y:p.y};
+  const steer=stick=>send(players[1],'input',{seat:3,held:Game.RIGHT|Game.UP,pressed:0,stick});
+  const stop=()=>send(players[1],'input',{held:0,pressed:0});
+  for(const bad of [[0,0],[400,-1],[60,-60.5],[60],[-60,80],[50,-60,23],{},'right',null]) steer(bad);
+  tick(1);
+  assert.equal(p.x,initial.x);
+  steer([30,-40]);
+  tick(15);
+  assert.ok(Math.abs(p.x-initial.x-8.7)<.00001);
+  assert.ok(Math.abs(p.y-initial.y+11.6)<.00001);
+  assert.equal(room.round.players[3].x,336);
+  stop();tick(1);
+  const x=p.x;
+  steer([60,-80]);stop();tick(2);
+  assert.ok(Math.abs(p.x-x-1.16)<.00001);
+  steer([60,-80]);tick(2);
+  const final=p.x;
+  advance(1500);tick(2);
+  assert.equal(p.x,final);
+});
+
+test('a former lane checkpoint rebuilds the shared field without losing the clock, points or bomb holder',()=>{
+  for(const game of Game.catalog.filter(g=>g.bounds)) {
+    const {room,start,launch,tick}=group(2);
+    start(game.id);launch();tick(186);
+    const old=room.snapshot();
+    const {id,humans,difficulty,rng,botRng,tick:elapsed,time,remaining}=old.round;
+    const players=old.round.players.map(({i,cpu})=>({i,cpu,score:i+3,x:48+i*96,y:0}));
+    old.round={id,humans,difficulty,rng,botRng,tick:elapsed,time,remaining,players,
+      objects:[{x:14,y:0,oldLane:true}],fx:[],signals:[],index:2};
+    if(id==='parcel') Object.assign(old.round,{owner:3,phaseTick:elapsed-30});
+    const restored=Room.restore(old,100).round;
+    assert.equal(restored.tick,elapsed,id);
+    assert.ok(!restored.objects.some(o=>o.oldLane),id);
+    assert.deepEqual(restored.players.map(p=>p.score),[3,4,5,6],id);
+    assert.deepEqual(restored.players.map(p=>p.cpu),[false,false,true,true],id);
+    if(id==='parcel') {
+      assert.equal(restored.owner,3);
+      assert.equal(restored.index,2);
+    }
+    for(let i=0;i<90*Game.FPS && !restored.done;i++) Game.step(restored);
+    assert.ok(restored.done,id);
+    assert.ok(restored.players.every(p=>[p.x,p.y,p.score].every(Number.isFinite)),id);
+  }
+});
+
+
+test('a short online joystick flick on red counts once just like the local stick',()=>{
+  const {room,start,launch,players,send,tick}=group();
+  start('lights');launch();
+  const player=room.round.players[2];
+  player.score=6;
+  send(players[2],'input',{held:Game.RIGHT|Game.UP,pressed:0,stick:[80,-60]});
+  send(players[2],'input',{held:0,pressed:0});
+  tick(3);
+  assert.equal(player.score,3);
+  assert.equal(room.round.players[0].score,0);
+  assert.equal(player.redHeld,false);
+});
+
+
+test('restoring a shorter music checkpoint appends playable notes and preserves the old results',()=>{
+  const {room,start,launch,tick}=group(2);
+  start('music');launch();tick(1100);
+  const snapshot=room.snapshot(),r=snapshot.round;
+  r.objects=r.objects.filter(o=>o.at<=21);
+  const restored=Room.restore(snapshot,100).round;
+  assert.equal(restored.objects.at(-1).at,29);
+  assert.deepEqual(restored.objects.filter(o=>o.at<=21),r.objects);
+  assert.deepEqual(restored.players,r.players);
+  assert.equal(restored.tick,1100);
+});

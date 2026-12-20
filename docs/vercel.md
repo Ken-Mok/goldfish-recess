@@ -1,0 +1,61 @@
+# Vercel deployment
+
+[Production](https://goldfish-recess.vercel.app/) hosts the game and online rooms in the `goldfish-recess` project. Share the root URL for the title screen, including in public QR codes. The public game opens without a login. For deployment settings, open your project in the [Vercel dashboard](https://vercel.com/dashboard).
+
+## What runs where
+
+- The build uses [tools/build.mjs](../tools/build.mjs) to write static files into `dist/web`. Only the game page, JavaScript, stylesheet, font and licence belong there.
+- [api/socket.js](../api/socket.js) exports the Node HTTP server for [Vercel WebSockets](https://vercel.com/docs/functions/websockets). A normal GET on [the endpoint](https://goldfish-recess.vercel.app/api/socket) returns the game and seat counts. The browser opens a same-origin WebSocket on that path when creating or joining a room.
+- [vercel.json](../vercel.json) enables Fluid compute and uses a single region, Hong Kong (`hkg1`). Keep room traffic in one region. The [regional Runtime Cache](https://vercel.com/docs/caching/runtime-cache) is ephemeral and region-specific.
+- [The room server](../server/rooms.js) coordinates membership, invitations, the playlist, readiness and star awards in both modes. [Round logic](../src/round.js) runs at 60 steps a second and sends up to 30 regular board updates a second. The direct host reads its own joystick on each step, displays the local board and plays its sound once. Network players send starts, stops, reversals and button changes immediately. Small joystick changes share a 30 Hz limit on the wire. A held input is refreshed periodically.
+- Between network updates a guest or server-mode player may draw one extra movement step on any of the twelve movement boards. It uses the confirmed direction and the same movement limits. Releasing or reversing a local direction suppresses the old step. The drawing has no effect on pickups, hits, timers or scores and never becomes input to the next simulation step.
+- In **WebRTC 直連**, [the browser host](../src/direct.js) runs the simulation. [Peer links](../src/peers.js) open a reliable data channel to each guest. A four-player game uses three channels. The host is the only peer that creates offers. The same-origin socket carries signaling and party messages, including the host's final scores for each round. Live input, countdowns and boards travel over the data channels. The server checks the host, round number and submitted values and awards stars once. The host can see private simulation state and controls the scores. Use this mode with trusted players.
+- The direct mode uses [Cloudflare STUN](https://developers.cloudflare.com/realtime/turn/) to discover routes. It has no TURN relay. The host and guest can learn [each other's network addresses](https://developer.mozilla.org/en-US/docs/Web/API/RTCIceCandidate/address). Camera and microphone permissions stay disabled. For failed connections, retry or have the host choose **改用 Vercel** in the lobby or round instructions. This keeps all seats and the same invitation. A browser without data channel support selects the server by default when creating a room.
+- In **Vercel 伺服器**, the owning worker runs the simulation. WebSockets carry all controls and boards. A [regional relay](../server/regional.js) links players assigned to other workers. Mailboxes retain unacknowledged controls and replace delayed frames. A direct game only needs occasional checks for party changes.
+- [Function duration](https://vercel.com/docs/functions/configuring-functions/duration) is set to 300 seconds. Direct rooms stagger socket renewal by seat, starting after 231 seconds. Server rooms prefer a break between rounds. The old socket stays open until the replacement is accepted. A private handoff key kept in page memory lets the same page retry if it loses the first welcome packet. An explicit reload uses the single-use rejoin key in tab storage and replaces both keys. A player who already selected Ready in the current round keeps that choice after a transfer.
+- During a direct round, allow 18 seconds for a dropped signaling socket to reattach. During this interval the host simulation, data channels and any pending result stay in the browser. A restored worker preserves the host seat and peer identities even when a guest reconnects first. The host submits the current result after the socket returns. Reloading the host, leaving explicitly or exhausting the grace period triggers a replay of an unfinished game. The separate 45-second seat reservation still applies to involuntary departures.
+- An unclaimed connection closes quickly. An explicit departure releases the seat. Unexpected disconnections reserve a seat for 45 seconds. Online room state uses short-lived checkpoints on changes and approximately every 2.2 seconds during play. A lost worker can restore a recent checkpoint. If a checkpoint is evicted or the room expires, open another room. Scores in a device's record book are local to that browser.
+- A previously joined seat retries transient lookup failures for up to 42 seconds. A fresh invitation fails immediately if its room does not exist. Bad keys, an expired seat and explicit replacement remain terminal. Relayed seats use the live owner's current cache context, including after its original request ends. A checkpoint with an earlier lane layout keeps the elapsed clock, scores, seats and bomb holder. The server rebuilds the shared field once and discards obsolete items. Current checkpoints keep the complete board and both seeded streams.
+
+The app requires no third-party Redis account, external tunnel, public host port or user-supplied runtime secret. Room invitations carry only the public code after the URL fragment. Keep rejoin keys and handoff keys out of logs and public room state. Rooms are temporary. Use fresh invitations for new groups.
+
+Both modes validate input bits for the active game and bind controls to the connected seat. The optional joystick vector contains two signed integer percentages. Its directions must match the held bits. The eleven shared contests and the beach accept full two-axis movement. The three remaining games accept discrete choices. The simulation caps speed, including diagonal movement. Dedicated tricks use a separate bit.
+
+The simulation decides when to switch lights, issue a wave warning or evaluate a memory set. Frames omit upcoming switches, waves, hidden answers, decoy identities and bite times, including the frame sent on reconnect. A healthy socket renewal preserves the current simulation and peer channels. A direct room checkpoint holds party state without a game board. If a host loses the simulation, replay only the unfinished round and retain all earlier stars. Reload older pages before starting a new party so every device has the new controls.
+
+The memory game keeps a bounded queue of button presses per seat. A slow browser or a relay can deliver several presses together, including two presses of the same key. Preserve their order until the game consumes them. The room builds this queue from validated individual messages and clears it on disconnect.
+
+## Release from a checkout
+
+Run the checks in the [README](../README.md) and inspect the source files selected for upload. A deployment uses the package manifest and lockfile, `vercel.json`, `index.html`, `tools/build.mjs` and the `api`, `server`, `assets` and `src` directories. The local issue tracker, tests, personal credentials and generated files stay outside the upload.
+
+With Vercel MCP, select the existing `goldfish-recess` project, create a production deployment from the source files and check its deployment status and aliases. The checkout can also be deployed with an authenticated Vercel CLI.
+
+```sh
+npm ci
+node --test
+node tools/build.mjs
+vercel link --project goldfish-recess
+vercel deploy --prod
+```
+
+## Verification and rollback
+
+1. Confirm the deployment is Ready and the production alias points at it. Open the game in a signed-out browser. The root URL, legacy `#online` links and copied `#room=CODE` invitations should show the title screen without opening a socket on a new device. A lobby QR code uses `#join=CODE` for direct entry. The browser replaces it with `#room=CODE` and uses its private tab key on reload. An authentication challenge on the production alias will keep friends out.
+2. Check [the health response](https://goldfish-recess.vercel.app/api/socket) for `ok`, 15 games and four seats. Use the real public address for the browser checks.
+3. Run the QR and audio checks and the short four-player match. The short match deliberately drops a replacement connection before its first packet and simulates a temporary lookup miss. It checks that the guest returns to the same seat, then blocks a keyboard wave from a touch screen. Run the moves test for the beach, traffic lights and memory. Run the long party after changes to simulation, timing or reconnections.
+
+```sh
+.venv/bin/python tests/room_qr.py https://goldfish-recess.vercel.app/
+.venv/bin/python tests/direct_play.py https://goldfish-recess.vercel.app/
+.venv/bin/python tests/direct_play.py https://goldfish-recess.vercel.app/ --mixed
+.venv/bin/python tests/online_touch.py https://goldfish-recess.vercel.app/
+.venv/bin/python tests/online_smoke.py https://goldfish-recess.vercel.app/
+.venv/bin/python tests/online_smoke.py https://goldfish-recess.vercel.app/ --server
+.venv/bin/python tests/online_moves.py https://goldfish-recess.vercel.app/
+.venv/bin/python tests/online_party.py https://goldfish-recess.vercel.app/
+```
+
+The party test prints aggregate game message sizes. WebSocket payloads include both directions on all four devices. The direct total counts each data channel send once. These numbers exclude page loads, protocol overhead, function duration and internal cache activity. Consult the project usage dashboard for actual metered usage.
+
+For a failed release, promote the previous verified deployment in the same project's Deployments view and repeat the short match. Existing sockets can remain on their previous version until reconnected. Keep the regional cache namespace compatible for compatible releases. Bump it when the room snapshot or transport changes incompatibly, and allow existing parties to finish before that rollout.

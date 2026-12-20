@@ -1,0 +1,11 @@
+.git/
+.scratch/
+.venv/
+node_modules/
+dist/
+tests/
+docs/
+AGENTS.md
+CONTEXT.md
+README.md
+tools/share_qr.py

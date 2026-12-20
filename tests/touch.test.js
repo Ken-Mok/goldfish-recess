@@ -1,0 +1,158 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {Hub,Slide,Stick}=require('../src/input.js');
+const {create,step,LEFT,RIGHT,UP,DOWN,ACTION}=require('../src/game.js');
+
+test('a quick reversal moves on the very next step while the second thumb fires',()=>{
+  for(const id of ['shells','buns','balloons']) {
+    const s=create(id,{humans:4,seed:172});
+    const hub=new Hub();
+    const run=()=>step(s,hub.scan(false,s.game.steer));
+    const player=s.players[0],start=player.x;
+    hub.set('left thumb',0,LEFT);
+    hub.set('right thumb',0,ACTION);
+    hub.set('left thumb',0,RIGHT);
+    run();
+    assert.ok(player.x>start,id+' did not turn immediately');
+    assert.ok(hub.scan(false,s.game.steer)[0].held&ACTION);
+    hub.set('second arrow',0,LEFT);
+    run();
+    assert.equal(player.dir,-1,id);
+    run();
+    assert.equal(player.dir,-1,id);
+    hub.release('second arrow');
+    run();
+    assert.equal(player.dir,1,id);
+  }
+});
+
+test('minor thumb movement at a diagonal or left-right boundary does not change lanes or add strokes',()=>{
+  const left={left:0,top:0,bottom:120},right={right:180};
+  const pad=new Slide(left,right,true);
+  assert.deepEqual([35,37,35,55,87,85,62].map(y=>pad.move(30,y)),[
+    LEFT|UP,LEFT|UP,LEFT|UP,LEFT,LEFT|DOWN,LEFT|DOWN,LEFT
+  ]);
+  assert.deepEqual([123,119,90,56,60,90].map(x=>pad.move(x,12)),[
+    RIGHT|UP,RIGHT|UP,UP,LEFT|UP,LEFT|UP,UP
+  ]);
+  assert.equal(pad.move(90,60),0);
+  const oars=new Slide(left,right,false);
+  assert.deepEqual([45,89,91,89,112,91,89,56].map(x=>oars.move(x,55)),[
+    LEFT,LEFT,LEFT,LEFT,RIGHT,RIGHT,RIGHT,LEFT
+  ]);
+  assert.equal(oars.move(210,60),0);
+});
+
+test('between remote boards a held direction shows one legal step without guessing scores or crossing a wall',()=>{
+  const game=require('../src/game.js'),{frame}=require('../src/round.js');
+  for(const id of ['shells','buns','balloons']) {
+    const round=create(id,{humans:4,seed:872});
+    const held=id==='shells'?RIGHT|UP:RIGHT;
+    const play=()=>step(round,[,{held,pressed:0}]);
+    play();play();
+    const board=JSON.parse(JSON.stringify(frame(round)));
+    board.game=round.game;
+    const snapshot=JSON.stringify(board);
+    const view=game.motionView(board,1,held);
+    assert.equal(JSON.stringify(board),snapshot);
+    assert.equal(view.tick,2);
+    assert.equal(view.players[1].score,0);
+    assert.equal(view.signals.length,0);
+    play();
+    assert.equal(view.players[1].x,round.players[1].x);
+    assert.equal(view.players[1].y,round.players[1].y);
+    assert.equal(game.motionView(board,1,0),null,'a released key must not keep sliding');
+    assert.equal(game.motionView(board,1,LEFT),null,'never show the old direction during a reversal');
+    board.players[1].hurt=.1;
+    assert.equal(game.motionView(board,1,held),null);
+    for(let i=0;i<230;i++) step(round,[,{held:RIGHT,pressed:0}]);
+    assert.equal(game.motionView(round,1,RIGHT),null,'stop at the edge of the lane');
+  }
+});
+
+test('a shallow analog angle and pressure are preserved without a diagonal speed advantage',()=>{
+  const s=create('shells',{humans:4,seed:82});
+  const start=s.players.map(p=>[p.x,p.y]);
+  for(let i=0;i<15;i++) step(s,[[60,-80],[30,-40],[100,-100],[100,0]].map(stick=>({held:RIGHT|UP,pressed:0,stick})));
+  const delta=s.players.map((p,i)=>[p.x-start[i][0],p.y-start[i][1]]);
+  const near=(x,y)=>assert.ok(Math.abs(x-y)<.0001,x+' should be '+y);
+  near(delta[0][0],17.4);
+  near(delta[0][1],-23.2);
+  near(delta[1][0],8.7);
+  near(delta[1][1],-11.6);
+  near(Math.hypot(...delta[2]),29);
+  near(delta[3][0],29);
+  near(delta[3][1],0);
+  for(const id of ['balloons','buns']) {
+    const stage=create(id,{humans:4,seed:72});
+    step(stage,[{held:RIGHT,pressed:0,stick:[25,0]},{held:RIGHT,pressed:0}]);
+    near(stage.players[0].x-48,(stage.players[1].x-144)/4);
+  }
+});
+
+test('a circular thumbstick centres quietly, tracks every angle and allows a second finger to act',()=>{
+  const box={left:0,top:0,width:200,height:200};
+  const pad=new Stick(box,true);
+  assert.equal(pad.move(100,100),null);
+  assert.equal(pad.move(104,98),null);
+  assert.deepEqual(pad.move(121.6,71.2),[30,-40]);
+  assert.deepEqual(pad.move(280,-140),[60,-80]);
+  for(let degree=0;degree<360;degree++) {
+    const a=degree*Math.PI/180;
+    const [x,y]=pad.move(100+80*Math.cos(a),100+80*Math.sin(a));
+    assert.ok(Math.abs(x/100-Math.cos(a))<=.0051 && Math.abs(y/100-Math.sin(a))<=.0051,degree);
+  }
+  const lane=new Stick(box,false);
+  assert.deepEqual(lane.move(136,40),[50,0]);
+  assert.equal(lane.move(100,20),null);
+  const hub=new Hub();
+  const read=()=>hub.scan(false,LEFT|RIGHT|UP|DOWN)[0];
+  hub.tilt(0,pad.move(121.6,71.2));
+  hub.set('fire',0,ACTION);
+  assert.deepEqual(read(),{held:UP|RIGHT|ACTION,pressed:ACTION,stick:[30,-40]});
+  hub.tilt(0,null);
+  assert.deepEqual(read(),{held:ACTION,pressed:0});
+  hub.tilt(0,[60,-80]);hub.tilt(0,null);
+  assert.deepEqual(read().stick,[60,-80]);
+  assert.equal(read().stick,undefined);
+  hub.clear();
+  assert.deepEqual(read(),{held:0,pressed:0});
+});
+
+test('remote movement follows the analog bearing and speed until the next update',()=>{
+  const {motionView}=require('../src/game.js');
+  const s=create('shells',{humans:4,seed:923});
+  const cmd={held:UP|RIGHT,pressed:0,stick:[30,-40]};
+  step(s,[cmd]);
+  const view=motionView(s,0,cmd.held,cmd.stick);
+  step(s,[cmd]);
+  assert.equal(view.players[0].x,s.players[0].x);
+  assert.equal(view.players[0].y,s.players[0].y);
+  assert.equal(motionView(s,0,cmd.held,[80,-20]),null);
+  assert.equal(new Stick({left:0,top:0,width:200,height:200},true).move(108.01,100),null);
+});
+
+test('one diagonal visual step agrees with the next live board in every shared contest',()=>{
+  const game=require('../src/game.js'),{frame}=require('../src/round.js');
+  const moving=game.catalog.filter(g=>g.steer);
+  assert.equal(moving.length,12);
+  for(const g of moving) {
+    const round=create(g.id,{humans:4,seed:872});
+    if(g.id==='lights') while(round.phase==='red' && !round.done) step(round);
+    const held=RIGHT|UP,stick=[60,-80];
+    const advance=()=>step(round,[,{held,pressed:0,stick}]);
+    advance();
+    const board=JSON.parse(JSON.stringify(frame(round)));
+    board.game=g;
+    const before=JSON.stringify(board);
+    const preview=game.motionView(board,1,held,stick);
+    assert.ok(preview,g.id);
+    assert.equal(JSON.stringify(board),before,g.id);
+    assert.equal(preview.tick,board.tick,g.id);
+    assert.equal(preview.players[1].score,board.players[1].score,g.id);
+    assert.equal(game.motionView(board,1,0),null,g.id);
+    assert.equal(game.motionView(board,1,LEFT|UP,[-60,-80]),null,g.id);
+    advance();
+    for(const axis of ['x','y']) assert.ok(Math.abs(preview.players[1][axis]-round.players[1][axis])<1e-6,g.id+' '+axis);
+  }
+});

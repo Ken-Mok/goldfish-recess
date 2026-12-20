@@ -1,0 +1,168 @@
+# Goldfish Recess · 金魚小息派對
+
+<a href="https://goldfish-recess.vercel.app/"><img align="right" src="docs/play-qr.png" width="164" height="164" alt="Scan to open Goldfish Recess on your phone"></a>
+
+**[Play in your browser](https://goldfish-recess.vercel.app/)** · [Download the game as a ZIP](https://github.com/Ken-Mok/goldfish-recess/archive/refs/heads/main.zip)
+
+Play 15 Cantonese mini-games with four original classmates at a seaside school. Play solo, share a keyboard with up to three friends, or join a room on separate devices.
+
+Scan the QR code for the title screen. Choose **一個人玩** for one player or **連機對戰** to invite friends. The QR code inside a room takes friends straight to that room.
+
+To play offline, extract the ZIP and open [index.html](index.html) in a browser. Keep the folders beside it.
+
+## Invite friends
+
+1. Choose **連機對戰**, select **WebRTC 直連** or **Vercel 伺服器** and press **開新房間**. Each player needs a browser on their own device. Guests automatically use the host's choice.
+2. Show friends the room QR code. Tap **撳碼放大** to enlarge it and watch the player count update. Scanning and opening this code joins the room directly. For friends elsewhere, send **複製邀請連結**. They open it and select **連機對戰** on the title screen to join the room shown on the button. They can also enter the six-character code under **加入房間**.
+3. With two to four players, the host selects a game or a random series of 3, 5, 9 or 15 rounds. Computer players fill empty seats. Start with **開始派對**. Everyone selects **準備好** before each round.
+4. The host advances from results to the next game or the awards ceremony. **返回房間** keeps the same invitation for the next party.
+
+The site is public. Anyone with a working invitation or code can join an available seat in the lobby. Share the room link with your group. There is no sign-in. No Tailscale access is needed. A game in progress is closed to new arrivals.
+
+## Choose a connection
+
+**WebRTC 直連** is selected each time you open the room creator on a supported browser. The host's device runs the game and connects directly to each friend. Keep that tab in front and the screen awake. In a full room the host sends the board to three devices. Vercel still serves the site, arranges the connections, manages seats and records the party's stars. The game uses data channels only. It never asks for the camera or microphone.
+
+Use this mode with people you trust. The host controls the simulation and reports the scores. The host and each guest may learn [each other's IP address](https://developer.mozilla.org/en-US/docs/Web/API/RTCIceCandidate/address) during setup. A [Cloudflare STUN server](https://developers.cloudflare.com/realtime/turn/) helps devices find a direct route. Some networks block it.
+
+**Vercel 伺服器** runs the game on Vercel and avoids direct connections between players. Choose it if you prefer a server to calculate scores, or if the host's browser has no WebRTC support. If someone cannot connect in a direct room, try **再試直連**. The host can select **改用 Vercel** in the lobby or before a round. The invitation, seats and stars stay the same. The game waits for the host to make this choice.
+
+When a guest drops out during play in either mode, the game releases the joystick and buttons immediately. It waits 1.5 seconds before a computer takes over. A short reload therefore keeps the next move in the player's hands. Reload the original tab within 45 seconds to reclaim a reserved seat. The invitation contains only the room code. The rejoin key stays in tab storage. **離開房間** gives up your seat immediately. If the host leaves, another player becomes host. A direct game can keep running through a brief signaling interruption. Losing or reloading the host tab restarts just the unfinished round. In a server game, play continues.
+
+## Local and offline play
+
+Choose **一個人玩** to face three computer classmates. For two to four players on one device, select **同機多人** at the top left. Both setups let you select a classmate for 1P and start a party or choose **自由練習** to pick and replay a single game. You can also [build a self-contained offline file](#build-and-verify).
+
+Twelve games use a 360° stick. The other three use the left, star and right prompts for memory, maths or rhythm.
+
+| Seat | Movement | Action ★ | Trick or block | Three prompts, left to right | Trick with prompts |
+| --- | --- | --- | --- | --- | --- |
+| 1P | W A S D | Space | E | A, W or Space, D | S |
+| 2P | I J K L | U | O | J, I, L | K |
+| 3P | Arrows | Enter | Right Shift | Left, Up, Right | Down |
+| 4P | T F G H | R | Y | F, T, H | G |
+| 4P numpad | 8 4 5 6 | 0 | 1 | 4, 8, 6 | 5 |
+
+All online players use the 1P keys on their own device. Solo and online play also accept the arrow keys. On a gamepad, use the D-pad or left stick for movement, A for action and B for tricks or blocks. Local gamepads control seats in the order the browser reports. Some keyboards limit simultaneous keys. Touch or separate gamepads can help.
+
+**On a phone**, look for the gold **你** on the field and your score. The strip under the field shows your place in this round and a short cue. In solo play or a room, tap **手掣調位** before a round to swap the controls between hands. Your browser remembers the choice when storage is available. Friends in the same room can each choose a different layout. When several people share one device, everyone keeps a separate coloured pad and numbered character.
+
+Turn the phone sideways to play with your thumbs on either side of the field. In portrait the controls sit below it. Turning the phone releases existing touches. Lift your fingers and press the new controls.
+
+- The joystick starts on the left. A small push moves slowly. Push to the rim for full speed. Return to the centre or lift to stop. The beach and eleven shared contests all accept diagonals. The player marker stays below the gun in 水珠射氣球.
+- On the beach, tap **吹泡泡** or pick up a ball and tap **掟**. In 水珠射氣球 hold **發射** to fire while steering. Each finger keeps its own action until lifted, so drifting onto **整** never spends a trick. A red **擋** lets you block during a recharge.
+- In 龍舟爭霸 look for forming currents. Move close to another boat to splash it. In 炸彈傳傳傳 hold **傳彈** and run to a rival. The action becomes **開盾** with empty hands. In 操場神射手 pick up a ball or tap **偷波** near a holder. Hold **儲力** until the white marker reaches green, then release. Aim for yellow for three points.
+- Follow your ticket in 小食部出餐 by running to ingredients, then go to the green counter. In 寶箱點分 keep holding at the chest and release if a skull appears.
+- Three-way answers always read left, star, right, even when the hands are swapped. In 黑板記憶王 you can see how many taps were accepted while the choices stay private until reveal.
+
+Use arrows and Enter for menus. Tab also moves through input fields and lists. Esc, P and gamepad Start pause a local round. Changing tabs also pauses local play. Online, a back button or Esc opens a leave prompt while the other players keep playing.
+
+The [glossary](CONTEXT.md) describes scoring, ties, room ownership and personal records. The record book stays in browser storage on each device. Without storage, records last for the current page.
+
+## Sound and difficulty
+
+Tap the yellow **開聲** speaker to hear a two-note confirmation. Choosing a mode also starts the music unless you previously muted the game. A guest who scans straight into a room can use the same speaker in the lobby. Tap the active speaker to mute. The browser remembers this preference when storage is available.
+
+After an interruption, the game tries to resume audio when you return. If the speaker is still yellow, tap it again. If the icon shows playback but you hear nothing, check the tab's mute setting, the device's media volume and its audio output. On supported devices, explicitly enabling sound requests a media playback session. Muting restores the previous session type. Music pauses for the sound cues in 黑板記憶王, 小息節拍隊 and 紅綠燈衝刺.
+
+Choose **輕鬆**, **普通** or **高手** in the setup screen or as the host of a room with fewer than four players. Easy opponents never initiate optional tricks. They still play the game, including passing bombs. Expert opponents react faster and make fewer mistakes. The same points and controls apply at every level.
+
+## Playing tricks
+
+Use **整** to target the highest-scoring available rival. A chest shake gives priority to players who are opening chests. The button turns red and says **擋** during the 0.9-second response window. Tap it to defend, even if the 4.5-second recharge bar is still filling. After the attempt the target gets 2.2 seconds of protection. A player who is already under attack cannot be targeted again.
+
+Three games use **★** instead. Throw a beach ball at the nearest available rival, throw a pie in the snack game or splash a nearby dragon boat. A ball and a pie lock onto the target's position when thrown. Step out of the red circle to dodge. Block a dragon boat wave with **★**.
+
+In **炸彈傳傳傳**, a bomb can burst during a pass. The display counts bombs. Each of the eight bombs gets a fresh chance to explode as play unfolds. Passing never resets the risk. The thrower remains responsible until the catch. The **★** shield returns an incoming bomb. Use **整** to disable a rival's shield. The two buttons have different jobs.
+
+## Mini-games
+
+Each timed round has eight more seconds of play. A memory round runs for up to 42.81 seconds and can finish early. A chase lasts for eight unpredictable explosions.
+
+| Game | Length | Play and scoring | Trick |
+| --- | --- | --- | --- |
+| 搶灘執貝殼 | 36 s | Run to pink shells for 1 point or gold shells for 3. Go below the red line before the tide. Swimmers return after 2.4 seconds. | Pick up a ball and use ★ to throw. Empty hands blow bubbles. |
+| 茶點接接樂 | 28 s | Race to a marked landing spot. Buns give 1 point, stars give 3 and bombs cost 2. Run into a rival to push them away. | ★ throws a cream pie. Step out of the circle to dodge. A hit blocks catches for 0.8 seconds. |
+| 紅綠燈衝刺 | 28 s | Run and sprint for coins worth 1 or 3. Dodge the cones. Each of four greens lasts 3 to 5.4 seconds. Keep running on yellow at your own risk. Holding a direction into red costs 3 once. A sharp turn, fresh move or sprint on red costs 3 again. | A banana slows a rival. |
+| 校運會跳欄 | 30 s | Jump for 2 points or take a shortcut for 1. The first runner through a starred gap earns 3 extra. | Send a rolling ball. Jump or block to escape it. |
+| 水珠射氣球 | 30 s | Hold ★ to fire upwards for 1 or 3 points. Shots push swimmers away. A lightning bolt speeds up firing and a triple drop gives spread shots. Each lasts 4 seconds. | Jam the water gun for 0.9 seconds. The target can still move. |
+| 紙飛機穿雲 | 29 s | Steer or tap ★ to climb. Each plane can collect 2 points at a white ring. Only the first gets a gold ring worth 5 or a lightning boost lasting 3 seconds. | A gust pushes a rival down. The pilot can climb immediately. |
+| 黑板記憶王 | 5 sets | Remember your own row of 3, 4, 5, 5 or 6 symbols. Answers and scores appear together. Each match earns 1 and a perfect set adds 2. | Ink costs 1 point on an imperfect set. |
+| 心算鬥大細 | 32 s | Pick the larger expression or ★ for equal across 10 questions. A correct answer earns 2. | Chalk reduces the reward to 1. Answer before it lands or block. |
+| 小息節拍隊 | 30 s | Match symbols at the white circle for 1 or 2 points. | Mute the perfect bonus for 2 seconds. |
+| 炸彈傳傳傳 | 8 bombs | Run 25% faster while carrying the bomb. Hold ★ to pass to the nearest rival in range. Delivery earns 1. Each survivor gets 2. Tap ★ with empty hands to shield. | Break a shield and prevent another for 2 seconds. |
+| 寶箱點分 | 34 s | Hold at a chest for 1.3 seconds for 3 points or 5 for gold. A skull warns of a fake worth −1. Release or walk away to cancel. | Shake the box to interrupt an opener. |
+| 碼頭釣大魚 | 34 s | Follow the boardwalk, tap ★ near a fish shadow to cast and tap again when the float sinks. The first successful reel wins 2 or 4 points. | Swapped bait reduces the next catch within 4 seconds by 1 point. |
+| 龍舟爭霸 | 27 s | Race to a forming current for 5 points and a speed boost. Dodge rocks and bump boats. Steer left and right for up to 2 points at the start and after each current. | ★ splashes a nearby rival or blocks a wave. A hit cancels a boost. |
+| 操場神射手 | 30 s | Compete for two balls. Pick up, steal, release in green for 2 or at the yellow mark for 3 and chase the rebound. | Shrink the next shot's green zone for up to 4 seconds. |
+| 小食部出餐 | 30 s | Race for food and drinks in ticket order. Deliver a complete order to the green counter for 3. Tap ★ to drop a banana peel. | Add a bun to a rival's order. |
+
+Read the [playtest notes](docs/playtest.md) for the observations and limits of the scripted checks.
+
+## Build and verify
+
+Use Node.js 22 or later for the build, local server and tests. If you already downloaded the ZIP, run the commands from the extracted folder starting at `npm ci`.
+
+```sh
+git clone https://github.com/Ken-Mok/goldfish-recess.git
+cd goldfish-recess
+npm ci
+node --test
+node tests/player.js 16
+node tools/build.mjs
+npm start
+```
+
+Open [the local game](http://127.0.0.1:46734/) while the server runs. The server defaults to the loopback interface. The build also produces `dist/goldfish-recess.html` for offline play and `dist/web/` for Vercel. The optional `--inline` flag produces a version for an embedded frame.
+
+Run browser checks in another terminal. Set `CHROMIUM_PATH` if using an existing Chromium binary.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install playwright "qrcode[pil]" zxing-cpp
+.venv/bin/python -m playwright install chromium
+.venv/bin/python tests/browser_smoke.py
+.venv/bin/python tests/touch_play.py
+.venv/bin/python tests/shared_yard.py
+.venv/bin/python tests/shared_yard.py --webkit
+.venv/bin/python tests/playthrough.py
+.venv/bin/python tests/room_qr.py
+.venv/bin/python tests/direct_play.py
+.venv/bin/python tests/online_touch.py
+.venv/bin/python tests/online_smoke.py
+.venv/bin/python tests/online_smoke.py --server
+.venv/bin/python tests/online_moves.py
+.venv/bin/python tests/online_party.py
+```
+
+The offline check disables networking. It covers all fifteen games, four touch inputs, shared keyboards, a simulated gamepad, pausing, results and storage. The room QR check decodes screenshots of both sizes, opens the exact invitation and measures Web Audio samples before and after mute and recovery. It cannot check the hardware speakers. For a second browser engine, run `.venv/bin/python -m playwright install webkit` followed by `.venv/bin/python tests/room_qr.py --webkit`. Set `WEBKIT_PATH` to use an existing Playwright WebKit binary.
+
+The phone checks use Chromium touch contacts, a fixed clock and multiple portrait and landscape sizes. They cover all 15 controllers, both hand preferences, a crowded beach, race labels, timed releases, defending, taps at button edges, firing while turning, cancellation, rotation and drawing at simulated 30, 60 and 120 Hz. The online touch test runs both modes with opposite hand preferences on the host and guest. It holds the guest's Ready button across another player's confirmation, counts inputs as the pointer events happen and checks for visible movement between network boards. The four-player smoke test verifies the lane painted for each guest. The moves test checks the guest's joystick angle and release on every screen.
+
+The player comparison runs five strategies against the same seeded rounds. The playthrough uses keyboard events to score in every practice game from visible cues and checks touch controls on the beach in the offline build. Set `PLAY_SHOTS` to a directory to save screenshots. Run `.venv/bin/python tests/playthrough.py --webkit` to repeat these checks with WebKit.
+
+The direct play test opens real peer connections. It checks the default choice, manual server selection, failed offers, a browser without WebRTC, switching an existing room, data channel recovery and host migration. It counts message types and sizes without recording message bodies. Run `tests/direct_play.py --mixed` with Chromium and WebKit installed to test both engines as host.
+
+The online smoke test opens four independent browser contexts and an extra client to check the room limit. It checks invitations, a lost connection during renewal, controls, a refresh, awards, replay and host transfer. The online moves test covers ball and tide physics, traffic light timing, a touch block and four different memory prompts. Two players enter all three answers before the next screen repaint. The full online party uses a landscape phone host, two touch guests and one keyboard guest. It takes about nine minutes and checks the floating controls, score totals, connection renewal and payload routing. Each online script accepts the website URL as its first argument. The smoke, moves and party tests default to direct rooms and accept `--server` to repeat them in Vercel mode.
+
+## Share the title screen
+
+The optional [QR generator](tools/share_qr.py) uses the public homepage from the game and renders the card offline. It checks the plain code and reads the illustrated card at four sizes, down to 220 pixels wide. Use the Playwright environment from the browser checks.
+
+```sh
+.venv/bin/python tools/share_qr.py
+```
+
+Share `dist/goldfish-recess-qr.png` for the illustrated card or `dist/goldfish-recess-qr-plain.png` for the plain code. Both start at the title screen. For a specific room, use the separate code generated inside its lobby.
+
+## Deploy
+
+[Deployment notes](docs/vercel.md) cover the Vercel project, WebSocket endpoint, time limits and recovery. The project has no separate database or always-on server requirement.
+
+## Code and assets
+
+[Shared movement](src/yard.js) resolves steering, obstacles and pickups. The fixed-step rules live in [game.js](src/game.js), [playground.js](src/playground.js), [activities.js](src/activities.js), [beach.js](src/beach.js) and [tricks.js](src/tricks.js). [Arena](src/arena.js), [shared field art](src/yard-art.js), [festival art](src/festival-art.js) and [trick art](src/prank-art.js) draw the original pixel scenes. [The app](src/app.js) manages menus, controls and records. All music and sound effects use Web Audio. The [room coordinator](server/rooms.js) and the [browser host](src/direct.js) use the same [round logic](src/round.js). [Peer links](src/peers.js) handle direct connections.
+
+The bundled [Cubic 11](https://github.com/ACh-K/Cubic-11) typeface is distributed unmodified with its [SIL Open Font License 1.1](assets/OFL.txt).
+
+The build bundles [qrcode-generator](https://www.npmjs.com/package/qrcode-generator) 2.0.4 under its [MIT licence](assets/qrcode-license.txt). Each browser draws the room QR code locally. No room data goes to a third-party QR service.
