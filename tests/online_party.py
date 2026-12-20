@@ -1,7 +1,10 @@
 """Run all fifteen games in real time across four tabs and validate each award."""
 import argparse
+from hashlib import sha256
 import json
 import os
+from pathlib import Path
+import subprocess
 from time import monotonic
 
 from playwright.sync_api import sync_playwright
@@ -9,7 +12,7 @@ from playwright.sync_api import sync_playwright
 from direct_play import instrument
 from online_smoke import click, create_room, wait, expect_title
 from touch_play import gesture, point
-from browser_smoke import stick_point
+from browser_smoke import ROOT, stick_point
 
 
 # Count movement seen on the four actual canvases, including remote seats.
@@ -20,9 +23,13 @@ OBSERVE = """() => {
     Arena.Screen.prototype.draw=function(s) {
         const field=rounds[s.id]??={steer:!!s.game.steer,positions:s.players.map(p=>[p.x,p.y]),
             moved:[false,false,false,false],safe:true};
-        if(['decoys','lightPlan','biteAt','phaseTick','fuse','nextWave'].some(k=>k in s)) field.safe=false;
+        if(['decoys','lightPlan','biteAt','phaseTick','fuse','nextWave','menu','targets'].some(k=>k in s))
+            field.safe=false;
         field.phase=s.phase;
         for(const p of s.players) {
+            if(s.id==='hoops' && (p.hasBall!==Number.isFinite(p.target) ||
+               ('lastTarget' in p && (p.i!==this.seat || !p.cd)))) field.safe=false;
+            if(s.id==='orders' && p.order.some((item,j)=>j<p.cursor ? item!==0 : !item)) field.safe=false;
             const [x,y]=field.positions[p.i];
             if(p.dir && p.dy && Math.abs(x-p.x)>2 && Math.abs(y-p.y)>2) field.moved[p.i]=true;
         }
@@ -32,9 +39,53 @@ OBSERVE = """() => {
 }"""
 
 
-def party(browser, url, server=False):
+def traffic_run(browser, server):
+    """Identify the local build without persisting room links or credentials."""
+    try:
+        revision = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD"], cwd=ROOT,
+                                           text=True, stderr=subprocess.DEVNULL).strip()
+    except (OSError, subprocess.CalledProcessError):
+        revision = None  # Extracted source archive
+    build = ROOT / "dist/goldfish-recess.html"
+    return {
+        "mode": "server" if server else "webrtc",
+        "revision": revision,
+        "buildSha256": sha256(build.read_bytes()).hexdigest() if build.exists() else None,
+        "browser": browser.browser_type.name + " " + browser.version,
+        "inputs": ("Hold action with a diagonal or a choice across a 720 ms group wait, then tap. "
+                   "Traffic Lights waits for green. See tests/online_party.py for the exact sequence."),
+    }
+
+
+def save_traffic(path, run, pages, phones, elapsed, game_count):
+    assert len(pages) == 4, "Incomplete player list"
+    devices = []
+    for i, page in enumerate(pages):
+        report = page.evaluate("trafficReport()")
+        devices.append({"seat": i, "role": "host" if i == 0 else "guest",
+                        "controls": "touch" if i in phones else "keyboard",
+                        "viewport": page.viewport_size, **report})
+    order = [key for key in devices[0]["games"] if key not in ("setup", "final")]
+    assert len(order) == game_count, "Incomplete game order"
+    for device in devices:
+        assert list(device["games"]) == ["setup", *order, "final"], "Game order mismatch"
+        # The WebRTC host renders locally and sends a copy to each guest.
+        route = "rtcOut" if device["role"] == "host" else "rtcIn"
+        if run["mode"] == "server":
+            route = "wsIn"
+        for game in order:
+            sample = device["games"][game]
+            assert sample["activeSeconds"] > 0 and sample[route]["frames"] > 0 and \
+                sample[route]["frameBytes"] > 0, ("Missing active frames", device["seat"], game, route)
+    report = {**run, "seconds": elapsed, "players": len(devices), "order": order, "devices": devices}
+    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+
+def party(browser, url, server=False, traffic=None):
     pages=[]
     failures=[]
+    if traffic:
+        run=traffic_run(browser,server)
     elapsed=monotonic()
     games=set()
     totals=[0]*4
@@ -60,7 +111,7 @@ def party(browser, url, server=False):
         page.on("pageerror",lambda exc: failures.append(str(exc)))
         page.on("console",lambda msg: failures.append(msg.text[:180]) if msg.type=="error" else None)
         page.on("websocket",lambda socket,i=index: track(i,socket))
-        instrument(page)
+        instrument(page,traffic=bool(traffic))
         pages.append(page)
         if index==0:
             host=page
@@ -170,6 +221,8 @@ def party(browser, url, server=False):
         assert all(t['rtc'].get('input',0)>0 for t in totals[1:])
     print("Payload bytes across all players, WebSocket sent + received",sum(t['bytes'] for t in totals),
           "WebRTC sent",sum(t['directBytes'] for t in totals),flush=True)
+    if traffic:
+        save_traffic(traffic,run,pages,phones,monotonic()-elapsed,len(games))
     click(host,"back-lobby")
     for player in reversed(pages):
         wait(player,"#code")
@@ -182,10 +235,12 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("url",nargs="?",default="http://127.0.0.1:46734/")
     parser.add_argument("--server",action="store_true")
+    parser.add_argument("--traffic",type=Path,metavar="PATH",
+                        help="Write per-game and per-device payload counts and frame statistics as JSON")
     args=parser.parse_args()
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         try:
-            party(browser,args.url,args.server)
+            party(browser,args.url,args.server,args.traffic)
         finally:
             browser.close()

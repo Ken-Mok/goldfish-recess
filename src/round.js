@@ -10,7 +10,7 @@ const RoundSync = (() => {
 
   // Broadcast only state used to draw the current frame. Keep future questions,
   // private votes, seeds and computer decisions with the simulation.
-  function frame(round,signals=[]) {
+  function frame(round,signals=[],seat) {
     const {id,phase,time}=round;
     const shown=phase==='reveal';
     const {game,fieldVersion,rng,botRng,menu,targets,decoys,biteAt,phaseTick,lightPlan,nextWave,sequence,answer,players,objects,...view}=round;
@@ -28,10 +28,44 @@ const RoundSync = (() => {
       // The board may show how many inputs arrived, never the choices or
       // their correctness before the answer window closes.
       if(id==='memory' && !shown) v.answers=p.answers.map(()=>0);
+      if(id==='orders') {
+        // Collected items are checkmarks. Every ticket still shows the
+        // remaining ingredients and the highlighted next position.
+        v.order=p.order.map((food,i)=>i<p.cursor?0:food);
+        delete v.orders;
+      }
+      if(id==='hoops') {
+        // Every viewer needs a gauge over each ball holder. The next
+        // target is already in the simulation when the shot leaves.
+        if(!p.hasBall) {delete v.target;delete v.charge;delete v.catchTick;}
+        delete v.shots;delete v.reachAt;delete v.cd;
+        delete v.lastTarget;delete v.power;delete v.made;delete v.narrow;
+      }
       return v;
     });
     view.signals=signals;
-    return view;
+    return forSeat(round,view,seat);
+  }
+
+  function forSeat(round,view,seat) {
+    if(round.id!=='hoops') return view;
+    const p=round.players[seat];
+    if(!p || p.hasBall || (!p.cd && !(p.reachAt>round.tick))) return view;
+    const players=view.players.slice();
+    const {cd,lastTarget,power,made,narrow,reachAt}=p;
+    const cue=cd?{cd,lastTarget,power,made,narrow}:{reachAt};
+    players[seat]={...players[seat],...cue};
+    return {...view,players};
+  }
+
+  // Reuse the common payload for all seats without a personal cue.
+  function encoder(packet,round) {
+    let shared;
+    return seat=>{
+      const view=packet.round && forSeat(round,packet.round,seat);
+      if(view!==packet.round) return JSON.stringify({...packet,round:view});
+      return shared??=JSON.stringify(packet);
+    };
   }
 
   function begin(s,id,difficulty,seed) {
@@ -120,6 +154,7 @@ const RoundSync = (() => {
   }
 
   // Only the hosting tab has a PeerRound. It has no rejoin credentials.
+  const connectedSlot=client=>({client,held:0,pressed:0,lastInput:0});
   class PeerRound {
     constructor(info,seed) {
       this.run=info.run;
@@ -138,9 +173,14 @@ const RoundSync = (() => {
         if(link==='pending' && this.stage==='play')
           return old?.client?{resumeByTick:this.round.tick+RECONNECT_TICKS}:old;
         if(link!=='ready') return null;
-        return old?.client===client?old:{client,held:0,pressed:0,lastInput:0};
+        return old?.client===client?old:connectedSlot(client);
       });
       if(this.round) syncPlayers(this);
+    }
+    releaseInputs() {
+      // Drop queued taps and stick flicks as well as held keys. A seat
+      // waiting for its reconnect keeps the original takeover deadline.
+      this.slots=this.slots.map(slot=>slot?.client?connectedSlot(slot.client):slot);
     }
     input(i,m,now) {input(this,i,m,now);}
     board() {return {type:'board',run:this.run,countdown:this.countdown,round:frame(this.round)};}
@@ -152,6 +192,6 @@ const RoundSync = (() => {
       return packet;
     }
   }
-  return {COUNTDOWN,RECONNECT_TICKS,frame,begin,syncPlayers,resumeDue,input,advance,PeerRound};
+  return {COUNTDOWN,RECONNECT_TICKS,frame,encoder,begin,syncPlayers,resumeDue,input,advance,PeerRound};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=RoundSync;

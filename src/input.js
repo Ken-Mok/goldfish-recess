@@ -97,7 +97,8 @@ const Controls = (() => {
       if(stick) this.flick=stick;
       this.changed?.();
     }
-    clear() {
+    clear(waitForPad=false) {
+      this.waitForPad=waitForPad;
       this.sources.clear();
       this.pressed=0;
       this.stick=this.flick=null;
@@ -133,7 +134,7 @@ const Controls = (() => {
       let pad;
       try {pad=Array.from(navigator.getGamepads?.() || []).find(p=>p && p.connected!==false);}
       catch {} // A browser can block gamepad access.
-      if(!pad) {this.release('pad');this.padPrev=0;return false;}
+      if(!pad) {this.release('pad');this.padPrev=0;this.waitForPad=false;return false;}
       const down=k=>pad.buttons[k]?.pressed;
       const x=pad.axes[0]||0,y=pad.axes[1]||0;
       const value=(x<-.5||down(14)?LEFT:0)|(x>.5||down(15)?RIGHT:0)|
@@ -141,6 +142,7 @@ const Controls = (() => {
         (down(1)?TRICK:0)|(down(9)?64:0);
       const edge=value&~this.padPrev;
       this.padPrev=value;
+      if(this.waitForPad) {this.waitForPad=!!value;return true;}
       this.set('pad',playing?value&mask:0);
       if(playing) {
         if(edge&64) menu('Escape');

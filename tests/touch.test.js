@@ -4,6 +4,23 @@ const {Hub,Slide,Stick}=require('../src/input.js');
 const {create,step,LEFT,RIGHT,UP,DOWN,ACTION}=require('../src/game.js');
 const axes=LEFT|RIGHT|UP|DOWN;
 
+test('a gamepad held over a network pause needs a fresh press to act again',()=>{
+  const vm=require('node:vm'),fs=require('node:fs');
+  const pad={buttons:[{pressed:true}],axes:[1,0]};
+  const Hub=vm.runInNewContext(fs.readFileSync(require.resolve('../src/input.js'),'utf8')+'\nControls.Hub',
+    {navigator:{getGamepads:()=>[pad]},Recess:require('../src/game.js')});
+  const hub=new Hub();
+  const read=()=>{hub.gamepad(true,()=>{});return hub.scan().held;};
+  assert.equal(read(),RIGHT|ACTION);
+  hub.clear(true);
+  assert.equal(read(),0);
+  pad.buttons[0].pressed=false;
+  pad.axes[0]=0;
+  assert.equal(read(),0);
+  pad.buttons[0].pressed=true;
+  assert.equal(read(),ACTION);
+});
+
 test('a quick reversal moves on the very next step while the second thumb fires',()=>{
   for(const id of ['shells','buns','balloons']) {
     const s=create(id,{humans:4,seed:172});

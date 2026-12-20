@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('node:http');
+const {isIP,SocketAddress} = require('node:net');
 const {readFileSync} = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
@@ -8,6 +9,16 @@ const {WebSocketServer,WebSocket} = require('ws');
 const {Lobby,FPS} = require('./rooms.js');
 const {RegionalLobby} = require('./regional.js');
 const {catalog,SEATS} = require('../src/game.js');
+
+function clientIP(value) {
+  if(typeof value!=='string' || value.includes('%')) return;
+  const family=isIP(value);
+  if(family===4) return value;
+  if(family!==6) return;
+  const ip=new SocketAddress({address:value,family:'ipv6'}).address;
+  const mapped=ip.slice(7);
+  return ip.startsWith('::ffff:') && isIP(mapped)===4?mapped:ip;
+}
 
 function makeServer({origin='',page,autoTick=true,vercel=false,cacheForRequest=null}={}) {
   const html=page??readFileSync(path.join(__dirname,'../dist/goldfish-recess.html'),'utf8');
@@ -45,7 +56,10 @@ function makeServer({origin='',page,autoTick=true,vercel=false,cacheForRequest=n
     const reject=()=>socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
     const expected=site?.origin || (vercel?'https://':'http://')+request.headers.host;
     if(request.url.split('?')[0]!=='/api/socket' || request.headers.origin!==expected || peers.size>=240) return reject();
-    const address=vercel && request.headers['x-forwarded-for']?.split(',')[0] || socket.remoteAddress;
+    // Only the platform entry point delegates client identification. A
+    // missing or ambiguous value must not create an arbitrary limit bucket.
+    const forwarded=vercel && clientIP(request.headers['x-vercel-forwarded-for']);
+    const address=forwarded || clientIP(socket.remoteAddress) || 'unknown';
     const now=Date.now();
     let bucket=limits.get(address);
     if(!bucket || now-bucket.since>=60_000) {

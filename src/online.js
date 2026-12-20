@@ -112,7 +112,7 @@ const Online = (() => {
       if(m.type==='room') {
         const old=this.room;
         this.room=m;
-        if(m.stage!=='play') {this.held=0;this.stick=null;}
+        if(m.stage!=='play' || m.paused || old?.epoch!==m.epoch) {this.held=0;this.stick=null;}
         this.handlers.room(m,old);
       } else if(m.type==='count' && this.room?.stage==='countdown') {
         this.room.countdown=m.countdown;
@@ -172,7 +172,7 @@ const Online = (() => {
       if(this.socket?.readyState===WebSocket.OPEN) this.socket.send(JSON.stringify(packet));
     }
     control({held,pressed,stick},now) {
-      if(this.room?.stage!=='play') return;
+      if(this.room?.stage!=='play' || this.room.paused) return;
       const old=this.stick;
       const moved=old?.[0]!==stick?.[0] || old?.[1]!==stick?.[1];
       const age=now-this.lastInput;

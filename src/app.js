@@ -10,9 +10,9 @@
   const hub=new Controls.Hub(controlChanged);
   const padKeys=[];
   const contacts=new Map();
-  function clearControls() {
+  function clearControls(waitForPad=false) {
     for(const touch of contacts.values()) if(touch.stick) drawStick(touch.el,null);
-    contacts.clear();hub.clear();
+    contacts.clear();hub.clear(waitForPad);
     for(const {el} of padKeys) el.classList.remove('held');
   }
   function controlChanged() {
@@ -304,7 +304,8 @@
       '<div class="utilities"><button type="button" id="game-sound" class="utility" data-act="sound" aria-label="靜音"></button>'+
       '<button type="button" class="utility" id="pause" data-act="pause" aria-label="'+(net?'離開房間':'暫停')+'">'+icon(net?'back':'pause')+'</button></div></div>'+
       '<div class="screen"><div class="score-strip">'+players+clock+'</div>'+
-      '<div class="field"><canvas id="field" width="384" height="216" role="img" aria-label="'+g.title+'遊戲畫面"></canvas><div id="count" role="status">3</div></div>'+
+      '<div class="field"><canvas id="field" width="384" height="216" role="img" aria-label="'+g.title+'遊戲畫面"></canvas><div id="count" role="status">3</div>'+
+      (net?.direct?'<div id="host-status" role="status" hidden></div>':'')+'</div>'+
       (overlay?Phone.markup(g):'')+'</div>'+
       '<div class="playbar'+(overlay?' overlay':g.keys&Recess.DOWN?' beach-bar':'')+'">'+
       (overlay?'':'<div class="play-hint">'+hint+'</div>')+'<div id="pads" class="pads">'+pad(mySeat(),g,overlay)+'</div></div></div>';
@@ -505,21 +506,35 @@
       const reset=!isInGame() || old?.run!==info.run;
       networkFrame(info.round);
       if(reset) showField();
+      if(info.paused || old?.paused || (!reset && info.epoch!==old?.epoch)) clearControls(true);
       if(stage==='countdown' && info.stage==='play') hub.scan();
       stage=info.stage;
       for(const p of round.players) $('tag-'+p.i).textContent=scoreTag(p);
       $('count').hidden=stage==='play';
-      if(stage==='countdown') networkCount(info.countdown);
+      if(stage==='countdown') networkCount(info.countdown,reset);
+      if(net.direct) {
+        $('pads').inert=info.paused;
+        hostStatus(performance.now());
+      }
       return;
     }
     if(info.stage==='result') onlineResult(info);
     else if(info.stage==='final') finalResults();
   }
-  function networkCount(ticks) {
+  function hostStatus(now) {
+    const status=$('host-status');
+    const text=net.room.paused?'房主暫時離開，遊戲暫停緊':
+      net.direct.waiting(now)?'等緊房主傳送最新畫面…':'';
+    if(status.textContent!==text) {
+      status.hidden=!text;
+      status.textContent=text;
+    }
+  }
+  function networkCount(ticks,initial=false) {
     if(stage!=='countdown') return;
     const text=ticks>96?'3':ticks>56?'2':ticks>17?'1':'開始！';
+    if(!net.room.paused && (initial || $('count').textContent!==text)) Sound.effect(ticks>17?'count':'start');
     $('count').textContent=text;
-    Sound.effect(ticks>17?'count':'start');
   }
   function networkFrame(state) {
     round=state;round.game=catalog.find(g=>g.id===state.id);
@@ -557,13 +572,14 @@
       '<div class="actions">'+next+'</div>',{back:'exit-room'});
   }
   function updateOnline(now) {
+    if(net.direct) hostStatus(now);
     // Refresh a held direction after a countdown or a socket handoff.
     const held=hub.held(round.game.steer);
     if(stage==='play') net.control({held,pressed:0,stick:hub.stick},now);
     if(dirty) {
       renderer.draw(round);paintStatus();dirty=false;
       const remote=net.mode==='server' || net.seat!==net.room.host;
-      moveAt=remote && stage==='play' && round.game.steer?now+1000/Recess.FPS-1:Infinity;
+      moveAt=remote && stage==='play' && !net.room.paused && round.game.steer?now+1000/Recess.FPS-1:Infinity;
     } else if(now>=moveAt) {
       // Fill a single gap, never keep walking through a network stall.
       const view=now-moveAt<1000/Recess.FPS?Recess.motionView(round,net.seat,held,hub.stick):null;
@@ -695,7 +711,7 @@
       const command=Controls.lookup(e.code,round.game.keys);
       if(command) {
         e.preventDefault();
-        if(!e.repeat) hub.set(e.code,command);
+        if(!e.repeat && !net?.room?.paused) hub.set(e.code,command);
         return;
       }
     }
@@ -807,8 +823,10 @@
   window.addEventListener('focus',Sound.restore);
   window.addEventListener('blur',blur);
   document.addEventListener('visibilitychange',()=>{
+    // A guest sends its release while the link still accepts input.
     if(document.hidden) blur();
     else Sound.restore();
+    net?.direct?.visibility(document.hidden);
   });
   function updateGame(dt) {
     if(stage==='countdown') {
@@ -842,7 +860,7 @@
   }
   function frame(now) {
     const dt=Math.min(.12,Math.max(0,(now-lastFrame)/1000));lastFrame=now;
-    const connected=hub.gamepad(isInGame(),gamepadMenu,round?.game.keys);
+    const connected=hub.gamepad(isInGame(),gamepadMenu,net?.room?.paused?0:round?.game.keys);
     if(connected!==hasGamepad) {hasGamepad=connected;helpLine();}
     const celebrating=stage==='final' && now<celebrateUntil && !reduced.matches;
     if(lastPaint<0 || ((stage==='home'||celebrating) && !reduced.matches && now-lastPaint>=1000/24)) {
@@ -853,7 +871,7 @@
       lastPaint=now;
     }
     if(isInGame()) {if(net) updateOnline(now);else updateGame(dt);}
-    const quiet=document.hidden || ['paused','leave','countdown'].includes(stage);
+    const quiet=document.hidden || net?.room?.paused || ['paused','leave','countdown'].includes(stage);
     Sound.music(quiet?'':stage==='play'?(['memory','music','lights'].includes(round.id)?'':'play'):'menu');
     requestAnimationFrame(frame);
   }

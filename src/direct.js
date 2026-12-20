@@ -5,6 +5,7 @@ class DirectPlay {
     this.seat=seat;
     this.notify=notify;
     this.deliver=deliver;
+    this.hidden=!!globalThis.document?.hidden;
     this.links=new PeerLinks.Links(seat,notify,(i,m)=>this.receive(i,m));
   }
   update(info) {
@@ -23,7 +24,7 @@ class DirectPlay {
       }
       // The first board can arrive before the control message that starts
       // this run. Request a fresh board also after a tab reload or handoff.
-      this.links.send(info.host,JSON.stringify({type:'sync',run:info.run}));
+      this.sync();
       return;
     }
     if(!this.match || previous?.run!==info.run) {
@@ -34,9 +35,32 @@ class DirectPlay {
       this.timer=setInterval(()=>this.step(),1000/Recess.FPS);
     } else this.match.roster(info);
     if(this.result) this.notify(this.result);
-    else this.publish(this.match.board());
+    else this.publish(this.board());
+  }
+  sync() {
+    this.links.send(this.info.host,JSON.stringify({type:'sync',run:this.info.run}));
+  }
+  board(packet=this.match.board()) {
+    return {...packet,paused:this.hidden,epoch:this.epoch};
+  }
+  visibility(hidden) {
+    if(this.hidden===hidden) return;
+    this.hidden=hidden;
+    if(!this.match || this.result) return;
+    // A tap already on the wire can arrive after the host returns. Only
+    // clients that have seen the resumed board can send fresh controls.
+    if(hidden) this.match.releaseInputs();
+    else this.epoch++;
+    this.time=performance.now();this.credit=0;
+    this.publish(this.board());
+  }
+  waiting(now) {
+    // A frozen host may never have sent a pause. Silence alone tells a
+    // guest only that the next update is overdue.
+    return this.playing && !this.match && !this.paused && now-this.received>2000;
   }
   step() {
+    if(!this.match || this.hidden || this.result) return;
     const now=performance.now();
     this.credit+=Math.min(180,now-this.time)*Recess.FPS/1000;
     this.time=now;
@@ -48,7 +72,7 @@ class DirectPlay {
         // the host's own screen without sending it over any channel.
         if(this.match.stage==='play') {
           const {round,run}=this.match;
-          const view=RoundSync.frame(round,round.signals);
+          const view=RoundSync.frame(round,round.signals,this.seat);
           this.display({type:'frame',run,round:JSON.parse(JSON.stringify(view))});
         }
         continue;
@@ -59,15 +83,15 @@ class DirectPlay {
         this.notify(m);
         return;
       }
-      this.publish(m);
+      this.publish(m.type==='board'?this.board(m):m);
     }
   }
   publish(packet) {
-    const data=JSON.stringify(packet);
-    this.links.broadcast(data,packet.type==='frame');
+    const encode=RoundSync.encoder(packet,this.match.round);
+    this.links.broadcast(encode,packet.type==='frame');
     // Give the host the same public view. Never let the renderer mutate
     // objects in the private simulation.
-    const local=JSON.parse(data);
+    const local=JSON.parse(encode(this.seat));
     // The network packet collects two ticks of sounds. The host already
     // played the first tick, so keep only cues from this step.
     if(local.type==='frame') local.round.signals=this.match.round.signals.map(s=>({...s}));
@@ -78,34 +102,55 @@ class DirectPlay {
     if(info.stage!=='direct' || packet.run!==info.run) return;
     if(this.seat===info.host) {
       if(!this.match?.slots[i]?.client || this.result) return;
-      if(packet.type==='sync') this.links.send(i,JSON.stringify(this.match.board()));
-      else this.match.input(i,packet,performance.now());
-    } else if(i===info.host) this.display(packet);
+      if(packet.type==='sync') this.links.send(i,RoundSync.encoder(this.board(),this.match.round)(i));
+      else if(!this.hidden && (packet.epoch??0)===this.epoch)
+        this.match.input(i,packet,performance.now());
+    } else if(i===info.host) {
+      // If the resume board went missing, request the current controls
+      // epoch before accepting new taps or playing countdown cues.
+      if(this.paused && (packet.type==='frame' || packet.type==='count')) {
+        const now=performance.now();
+        if(!this.syncAt || now>=this.syncAt) {
+          this.syncAt=now+500;
+          this.sync();
+        }
+      } else this.display(packet);
+    }
   }
   display(packet) {
     const {round,type,countdown}=packet;
     if(type==='count') {
-      if(this.playing && Number.isInteger(countdown)) this.deliver(packet);
+      if(this.playing && Number.isInteger(countdown)) {
+        this.received=performance.now();
+        this.deliver(packet);
+      }
       return;
     }
     if(!['board','frame'].includes(type) || !round || round.id!==this.info.game ||
        !Array.isArray(round.players) || round.players.length!==Recess.SEATS ||
        !round.players.every((p,i)=>p?.i===i && Number.isSafeInteger(p.score)) ||
        !Array.isArray(round.signals) || (round.index!==undefined && !Number.isInteger(round.index))) return;
+    this.received=performance.now();
     if(type==='board') {
       if(!Number.isInteger(countdown) || countdown<0 || countdown>RoundSync.COUNTDOWN) return;
+      const epoch=packet.epoch??0;
+      if(!Number.isSafeInteger(epoch) || epoch<0) return;
       this.playing=true;
-      this.deliver({...this.info,stage:countdown?'countdown':'play',countdown,round});
+      this.syncAt=0;
+      this.paused=packet.paused===true;
+      this.epoch=epoch;
+      this.deliver({...this.info,stage:countdown?'countdown':'play',countdown,round,paused:this.paused,epoch});
     } else if(this.playing) this.deliver(packet);
   }
   input(command) {
-    if(!this.playing || this.info?.stage!=='direct') return;
+    if(!this.playing || this.paused || this.hidden || this.info?.stage!=='direct') return;
     if(this.match) this.match.input(this.seat,command,performance.now());
-    else this.links.send(this.info.host,JSON.stringify(command));
+    else this.links.send(this.info.host,JSON.stringify(this.epoch?{...command,epoch:this.epoch}:command));
   }
   stop() {
     clearInterval(this.timer);
     this.match=this.result=null;this.playing=false;
+    this.epoch=0;this.paused=false;
   }
   close() {this.stop();this.links.close();}
 }

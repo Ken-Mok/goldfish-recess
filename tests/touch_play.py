@@ -450,6 +450,9 @@ def release_meter(browser):
     action = page.locator(".action-key")
     assert "偷波" in action.inner_text(), action.inner_text()
     meter = page.locator(".power-track")
+    goal = page.locator(".power-centre")
+    assert goal.is_hidden() and page.locator(".power-pin").is_hidden(), "Exposed the next shot too early"
+    assert not page.get_by_role("meter").count()
     for width,height in ((390,844),(320,440),(480,320),(568,260),(736,530),(844,390),(568,320)):
         page.set_viewport_size({"width":width,"height":height})
         assert meter.is_visible() and meter.bounding_box()["width"] > width*.35
@@ -465,6 +468,8 @@ def release_meter(browser):
     page.evaluate("advance(300)")
     gesture(session,"End")
     assert "撳實" in action.inner_text(), action.inner_text()
+    assert goal.is_visible() and page.get_by_role("meter").is_visible()
+    aim = goal.bounding_box()
     gesture(session,"Start",point(page,4))
     # The visible yellow centre is the best release point.
     page.evaluate("""() => {
@@ -480,9 +485,11 @@ def release_meter(browser):
     page.evaluate("advance(50)")
     assert page.locator("#score-0").inner_text()=="3"
     assert "入波" in action.inner_text()
+    assert goal.bounding_box() == aim, "Cooldown must show the shot just taken"
     assert meter.bounding_box()==before, "A rank change moved the shooting meter"
     page.evaluate("advance(820)")
     assert "偷波" in action.inner_text()
+    assert goal.is_hidden() and not page.get_by_role("meter").count()
     assert not errors, errors
     page.context.close()
     print("Aiming from the phone meter and releasing in the yellow centre earned three points.", flush=True)

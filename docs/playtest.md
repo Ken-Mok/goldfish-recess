@@ -50,6 +50,45 @@ These are application payloads from two shuffled parties with brief scripted inp
 
 Both room modes also passed short matches on the public site. Separate matches with one WebKit player and three Chromium players checked each engine as host. After a host left, the next player hosted the unfinished round and the guests kept their seats.
 
+## Measuring a player's traffic
+
+Run these [party checks](../tests/online_party.py) one at a time against `npm start`. They use four independent Chromium contexts. The landscape host and two guests use touch. The third seat uses a keyboard. At the start of each round, all four players hold an action for about 720 ms with diagonal steering or a choice, then tap once. In the traffic light game they wait for green. The rest of each round runs in real time.
+
+```sh
+.venv/bin/python tests/online_party.py --traffic dist/direct-traffic.json
+.venv/bin/python tests/online_party.py --server --traffic dist/server-traffic.json
+```
+
+Each optional report includes the local checkout revision, local standalone build hash, browser version, duration, game order and per-device counters. A remote URL can serve a different build. The meter measures UTF-8 payloads in the browser and retains counts and sizes only. A game starts with its brief. The initial lobby and the final ceremony have separate rows. The frame rate uses active play time from the first play board to results, excluding announced pauses. The mean and nearest-rank 95th percentile use only regular `frame` messages. Total bytes include inputs, board snapshots, heartbeats, room updates and signalling.
+
+For one device, add its sent and received bytes across both channels. Across the room, count WebSocket sends and deliveries at the browser side and each direct send once. Counting its receipt as well would double that transfer. A direct host sends up to three copies per update, so its outgoing frame count can approach 90 per second while one guest receives about 30. These counters exclude the page download, protocol headers, retransmissions, STUN traffic, cache operations and compute. They cannot determine a hosting charge.
+
+### Four-device sample before the quiz additions
+
+The same local build at `fe446a4` ran all 15 original games in Chromium 160.0.8195.19. The [per-game CSV](traffic-15.csv) records both shuffled orders, active durations, directions, frame rates and sizes for each seat. Each device has a setup row, one row per game and a ceremony row. WS means WebSocket and RTC means WebRTC. Values below are bytes for the whole session on each device.
+
+| Mode | Seat | WS sent | WS received | RTC sent | RTC received |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Direct | 1 host | 6,384 | 49,910 | 64,648,099 | 23,188 |
+| Direct | 2 guest | 2,299 | 47,848 | 7,786 | 21,549,367 |
+| Direct | 3 guest | 2,283 | 47,014 | 7,749 | 21,549,365 |
+| Direct | 4 guest | 2,514 | 46,210 | 7,653 | 21,549,367 |
+| Server | 1 host | 8,254 | 21,285,170 | 0 | 0 |
+| Server | 2 guest | 7,800 | 21,284,823 | 0 | 0 |
+| Server | 3 guest | 7,865 | 21,284,475 | 0 | 0 |
+| Server | 4 guest | 7,779 | 21,284,126 | 0 | 0 |
+
+| Four-seat session | Elapsed | Distinct WebSocket bytes | Distinct WebRTC bytes | Total bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Direct | 524.8 s | 204,462 | 64,671,287 | 64,875,749 |
+| Server | 519.9 s | 85,170,292 | 0 | 85,170,292 |
+
+Direct guests saw 29.9 to 30.0 regular frames per second. The largest whole-room contributions by game were `shells` (7,014,386 bytes), `balloons` (5,549,912 bytes), `hoops` (5,038,674 bytes).
+
+Server guests saw 29.9 to 30.0 regular frames per second. The largest whole-room contributions by game were `shells` (9,225,876 bytes), `balloons` (7,408,430 bytes), `hoops` (6,597,619 bytes).
+
+The game order, random events and exact input timing vary on replay. Compare the same game and the same direction before attributing any change to a connection mode.
+
 ## Changes prompted by testing
 
 Pilots could collect low rings by sitting at the bottom. Ring and lightning centres now stay more than a pickup radius from both edges. The starting positions keep all four gliding pilots visible at the bottom. In 16 seeded rounds the pilot following visible cues averaged 40.5 points. Idling, holding ★ or tapping it every 100 ms earned zero in those rounds. A fixed-step check compares two pilots for 120 ticks after a sweet potato lands. Their climbs match while steering and dive input have half the effect for the target.
@@ -57,6 +96,12 @@ Pilots could collect low rings by sitting at the bottom. Ring and lightning cent
 One boat could initially capture almost every current by camping upstream. Currents now form across the river with a visible ripple. Boats that reach a ripple early can stop and wait for it. The first version of the shared sky sent the computer pilots to the same forward position for every gold ring. The pilots now vary their approach and accuracy by difficulty.
 
 A held stroke used to pay again on a joystick when a current opened. The simulation now recognises the same direction changes on touch, keyboard and gamepad. A red-light flick that starts and ends within a single network step counts once. A basketball holder can decide when to release, including after four seconds. A late seat can beat an earlier seat to a steal by standing closer.
+
+## Host visibility
+
+Two mobile-size tabs ran the [visibility test](../tests/host_visibility.py) with Chromium and WebKit taking turns as the direct host. The guest received a confirmed pause, reconnected and resumed the same round. Suppressing all updates produced a waiting message. Suppressing only the resume board triggered a fresh sync. A hidden guest released its direction without pausing the other player. A server match continued and solo play waited for an explicit resume.
+
+Those checks inject visibility events. A separate Chrome for Testing 161 run changed tabs at 844 × 390 and froze the hidden host for 2.6 seconds. The guest stayed on tick 15 until the browser resumed and returned to the game. Its first sampled update after five more ticks was tick 22. This checks a browser lifecycle on Linux. A phone OS may discard a background tab entirely, which uses the host-loss recovery path.
 
 ## Limits
 

@@ -415,7 +415,7 @@ test('the host sees each steering step and hears each sound once without additio
   let timer,now=0;
   class Channel {
     update() {}
-    broadcast(text) {sent.push(JSON.parse(text));}
+    broadcast(encode) {sent.push(JSON.parse(encode(1)));}
     close() {}
   }
   const context=vm.createContext({
@@ -444,6 +444,221 @@ test('the host sees each steering step and hears each sound once without additio
   assert.equal(local[0].round.rng,undefined);
   assert.ok(local[0].round.shots[0].y>local[1].round.shots[0].y);
   play.close();
+});
+
+function directTabs(game='balloons',hidden=false) {
+  const vm=require('node:vm'),fs=require('node:fs');
+  const {host,seats:[,guest]}=table();
+  host.post({type:'configure',count:3,difficulty:1,game});
+  launch(host,[guest]);
+  const views=[[],[]],tabs=[],results=[],commands=[];
+  let now=0,timer,dropBoard=false;
+  class Channel {
+    constructor(seat) {this.seat=seat;}
+    update() {}
+    broadcast(encode) {this.send(1,encode(1));}
+    send(i,data) {
+      const packet=JSON.parse(data);
+      if(packet.type==='input') commands.push(packet);
+      if(dropBoard && packet.type==='board') {dropBoard=false;return;}
+      if(tabs[i].info) tabs[i].receive(this.seat,packet);
+    }
+    close() {}
+  }
+  const context=vm.createContext({
+    Recess:require('../src/game.js'),RoundSync:require('../src/round.js'),PeerLinks:{Links:Channel},
+    performance:{now:()=>now},crypto:{getRandomValues:()=>[415]},document:{hidden},
+    setInterval(fn) {timer=fn;},clearInterval(){}
+  });
+  const Play=vm.runInContext(fs.readFileSync(require.resolve('../src/direct.js'),'utf8')+
+    '\nDirectPlay',context);
+  for(const [i,view] of views.entries()) tabs.push(new Play(i,m=>results.push(m),m=>view.push(m)));
+  tabs[1].update(guest.state);
+  tabs[0].update(host.state);
+  return {host:tabs[0],guest:tabs[1],views,commands,results,
+    tick(n) {for(let j=0;j<n;j++) {now+=1000/60;timer();}},
+    wait(ms) {now+=ms;return now;},
+    loseNextBoard() {dropBoard=true;},
+    rejoin() {tabs[1].update(guest.state);}
+  };
+}
+
+test('direct boards, live frames and sync responses keep future events and CPU plans private',()=>{
+  for(const id of ['orders','hoops','treasure','fishing']) {
+    const {host,views,tick,rejoin}=directTabs(id);
+    const check=()=>{
+      for(const view of views) {
+        const board=view.at(-1).round;
+        for(const key of ['menu','targets','biteAt','decoys','rng','botRng']) assert.ok(!(key in board),key);
+        for(const p of board.players) {
+          for(const key of ['plan','think','goal','goalY','catchAt','aim']) assert.ok(!(key in p),key);
+          if(id==='orders') assert.ok(!('orders' in p));
+        }
+      }
+    };
+    check();
+    tick(136);
+    if(id==='orders') Object.assign(host.match.round.players[1],{order:[4,2,1],cursor:1});
+    tick(2);check();
+    rejoin();check();
+    if(id==='orders') for(const view of views) {
+      const ticket=view.at(-1).round.players[1];
+      assert.equal(ticket.cursor,1);
+      assert.deepEqual(Array.from(ticket.order),[0,2,1]);
+    }
+  }
+});
+
+test('direct gauges reveal possession to everyone and keep release details on each shooter’s device',()=>{
+  const {host,guest,views,tick,rejoin}=directTabs('hoops');
+  const last=i=>views[i].at(-1).round;
+  for(const i of [0,1]) assert.ok(last(i).players.every(p=>!('target' in p)));
+  tick(136);
+  const {players}=host.match.round;
+  Object.assign(players[0],{x:96,y:133,target:.42});
+  Object.assign(players[1],{x:288,y:133,target:.73});
+  tick(2);
+  const input=held=>({type:'input',run:1,held,pressed:held});
+  host.input(input(4));guest.input(input(4));
+  tick(30);
+  for(const i of [0,1]) {
+    assert.equal(last(i).players[0].target,.42);
+    assert.equal(last(i).players[1].target,.73);
+    assert.ok(last(i).players[0].charge>0);
+  }
+  host.input(input(0));guest.input(input(0));
+  const check=i=>{
+    const me=last(i).players[i],other=last(i).players[1-i];
+    assert.equal(me.lastTarget,i?.73:.42);
+    assert.equal(me.made,i?0:3);
+    assert.ok(me.power>.41 && me.power<.43);
+    assert.ok(!('target' in me) && !('target' in other));
+    assert.ok(!('lastTarget' in other) && !('power' in other));
+    assert.ok(!('targets' in last(i)));
+  };
+  tick(1);check(0); // host-only intermediate step
+  tick(1);check(0);check(1);
+  rejoin();check(1);
+  tick(48);
+  for(const i of [0,1]) assert.ok(!('lastTarget' in last(i).players[i]));
+});
+
+test('hiding the direct host freezes the countdown and a reconnect sees that same pause',()=>{
+  const {host,guest,views,tick,wait,rejoin}=directTabs();
+  tick(58);
+  host.visibility(true);
+  for(const view of views) {
+    assert.equal(view.at(-1).paused,true);
+    assert.equal(view.at(-1).stage,'countdown');
+    assert.equal(view.at(-1).countdown,78);
+  }
+  wait(12000);tick(3);rejoin();
+  assert.equal(views[1].at(-1).paused,true);
+  assert.equal(views[1].at(-1).countdown,78);
+  wait(20000);host.visibility(false);
+  assert.equal(views[1].at(-1).paused,false);
+  assert.equal(views[1].at(-1).countdown,78);
+  tick(77);
+  assert.equal(views[1].at(-1).type,'count');
+  tick(1);
+  assert.equal(views[1].at(-1).stage,'play');
+  assert.equal(views[1].at(-1).round.tick,0);
+  guest.visibility(true);
+  tick(8);
+  assert.equal(views[1].at(-1).round.tick,8);
+  guest.visibility(false);
+  assert.equal(guest.waiting(wait(3000)),true);
+  assert.equal(views[1].some(m=>m.round?.tick>0 && m.paused),false);
+  tick(2);
+  assert.equal(guest.waiting(wait(0)),false);
+});
+
+test('returning resumes the same direct round with fresh controls and one final score',()=>{
+  const {host,guest,views,commands,results,tick,wait,rejoin}=directTabs();
+  tick(142);
+  const move={type:'input',run:1,held:6,pressed:4,stick:[100,0]};
+  const before=views[1].at(-1).round;
+  const positions=round=>Array.from(round.players.slice(0,2),p=>p.x);
+  guest.input(move);
+  host.input(move);
+  host.visibility(true);
+  wait(25000);tick(3);
+  rejoin();
+  guest.input(move);
+  host.input(move);
+  assert.equal(commands.length,1,'guests ignore controls during a pause');
+  assert.equal(views[1].at(-1).round.tick,before.tick);
+  wait(15000);host.visibility(false);
+  host.receive(1,commands[0]); // a delayed packet from before the break
+  tick(2);
+  for(const view of views) {
+    const after=view.at(-1).round;
+    assert.equal(after.tick,before.tick+2);
+    assert.deepEqual(positions(after),positions(before));
+    assert.equal(after.shots.some(shot=>shot.i<2),false);
+  }
+  guest.input(move);
+  tick(2);
+  assert.ok(views[1].at(-1).round.players[1].x>before.players[1].x);
+  tick(1800);
+  host.visibility(true);host.visibility(false);tick(2);
+  assert.equal(results.length,1);
+  assert.equal(results[0].type,'finish');
+  assert.equal(results[0].run,1);
+});
+
+test('a hidden host starts paused and a guest missing the resume board can recover',()=>{
+  const {host,guest,views,loseNextBoard,tick}=directTabs('balloons',true);
+  const last=()=>views[1].at(-1);
+  tick(150);
+  assert.equal(last().paused,true);
+  assert.equal(last().countdown,136);
+  guest.visibility(false);
+  host.visibility(false);tick(142);
+  assert.equal(last().round.tick,6);
+  host.visibility(true);
+  loseNextBoard();
+  host.visibility(false);
+  assert.equal(last().paused,true);
+  tick(2);
+  assert.equal(last().paused,false);
+  assert.equal(last().round.tick,8);
+  guest.input({type:'input',run:1,held:2,pressed:2});
+  tick(2);
+  assert.ok(last().round.players[1].x>144);
+});
+
+test('a missed pause cannot carry old or in-flight memory taps into the next tick',()=>{
+  const {host,guest,views,commands,loseNextBoard,tick,wait}=directTabs('memory');
+  const board=()=>views[1].at(-1).round;
+  tick(136);
+  for(let i=0;i<180 && board().phase!=='play';i++) tick(2);
+  assert.equal(board().phase,'play');
+  const tap=()=>guest.input({type:'input',run:1,held:1,pressed:1});
+  tap();tap();
+  loseNextBoard();
+  host.visibility(true);
+  assert.equal(guest.waiting(wait(3000)),true);
+  tap();
+  host.visibility(false);
+  host.receive(1,commands.at(-1));
+  tick(2);
+  assert.equal(board().players[1].answers.length,0);
+  tap();tick(2);
+  assert.equal(board().players[1].answers.length,1);
+});
+
+test('a guest ignores a held stick during a pause and sends a fresh angle immediately on return',()=>{
+  const {session}=signalingClock('webrtc',1);
+  const sent=[];
+  session.direct={input:m=>sent.push(m.stick)};
+  session.handlers.room=()=>{};
+  const state={type:'room',stage:'play',run:3,host:0,round:{game:{steer:27}}};
+  const move=x=>session.control({held:2,pressed:0,stick:[x,0]},10);
+  session.deliver(state);move(80);
+  session.deliver({...state,paused:true});move(75);
+  session.deliver({...state,epoch:1,paused:false});move(90);
+  assert.deepEqual(sent,[[80,0],[90,0]]);
 });
 
 test('a moving joystick sends the latest angle at 30 Hz but never delays fire, a reversal or a stop',()=>{
