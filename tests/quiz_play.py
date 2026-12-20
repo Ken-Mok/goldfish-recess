@@ -1,4 +1,5 @@
 """Play the offline practice quiz through the real controls on both file URLs."""
+import argparse
 import os
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from touch_play import gesture, point
 
 SEED = 52
 PAGES = ("index.html", "dist/goldfish-recess.html")
+QUIZZES = {"quizZh": "爆笑中文版", "quizEn": "爆笑英文版"}
 CHOICES = ('[data-bit="1"]', '[data-bit="4"]', '[data-bit="2"]')
 
 
@@ -52,12 +54,14 @@ def check_layout(page):
     return metrics["keys"]
 
 
-def check_fonts(page):
+def bank(page, quiz):
+    return page.evaluate("id => (id === 'quizEn' ? englishQuiz : cantoneseQuiz).bank", quiz)
+
+
+def check_fonts(page, quiz):
     """Chromium reports the actual glyph fonts across the entire bank."""
-    batches = page.evaluate("""() => {
-        const rows=cantoneseQuiz.bank.map(([,clue,options,,reveal])=>[clue,...options,reveal].join(' '));
-        return Array.from({length:Math.ceil(rows.length/3)},(_,i)=>rows.slice(i*3,i*3+3).join(' '));
-    }""")
+    rows = [" ".join([clue, *options, reveal]) for _, clue, options, _, reveal in bank(page, quiz)]
+    batches = [" ".join(rows[i:i+3]) for i in range(0, len(rows), 3)]
     article = page.evaluate_handle("""() => {
         const p=document.createElement('p');
         p.id='font-proof';
@@ -76,20 +80,25 @@ def check_fonts(page):
             fonts = cdp.send("CSS.getPlatformFontsForNode", {"nodeId": node_id})["fonts"]
             used = [f for f in fonts if f["glyphCount"]]
             assert used and all(f["isCustomFont"] for f in used), (text, fonts)
-        print("All 100 prompts, choices and punchlines used the local font.", flush=True)
+        print(f"{quiz}: all 100 prompts, choices and punchlines used the local font.", flush=True)
     finally:
         article.evaluate("el=>el.remove()")
 
 
-def enter(page, left_hand):
+def enter(page, left_hand, quiz):
     page.evaluate(f"Math.random=()=>{SEED}/4294967296")
     click(page, "solo")
     click(page, "practice")
     tiles = page.locator(".tile").evaluate_all("els=>els.map(e=>e.dataset.id)")
     original = page.evaluate("Recess.catalog.map(g=>g.id)")
-    assert tiles == original + ["quizZh"] and len(original) == 15
-    click(page, "choose", '[data-id="quizZh"]')
+    assert tiles == original + list(QUIZZES) and len(original) == 15
+    click(page, "choose", f'[data-id="{quiz}"]')
     assert page.locator(".brief-rules").inner_text().startswith("共 10 題")
+    assert QUIZZES[quiz] in page.locator(".panel-brief").inner_text()
+    if quiz == "quizEn":
+        assert "英文題目，用廣東話解畫。" in page.locator(".brief-rules").inner_text()
+        if not button(page, "hand").count():
+            assert "鍵盤：A／←、空白、D／→　手掣：←、A 掣、→" in page.locator(".panel-brief").inner_text()
     hand = button(page, "hand")
     if left_hand:
         hand.tap()
@@ -97,18 +106,21 @@ def enter(page, left_hand):
     fits(page)
     click(page, "launch")
     page.evaluate("advance(2310)")
-    return page.evaluate("""seed=>{
-        const s=Recess.create('quizZh',{humans:4,seed});
+    if quiz == "quizEn":
+        assert page.locator(".quiz-console").get_attribute("data-theme") == "airmail"
+        assert page.locator(".quiz-question").get_attribute("lang") == "en"
+        assert page.locator(".quiz-card span[lang=en]").count() == 3
+    return page.evaluate("""([quiz,seed])=>{
+        const s=Recess.create(quiz,{humans:4,seed});
         for(let i=0;i<480;i++) Recess.step(s);
         return Recess.quizView(s);
-    }""", SEED)
+    }""", [quiz, SEED])
 
 
-def replay(page, touch):
+def replay(page, touch, quiz, controller):
     # The test answer sheet is independent of the runtime reveal. Select
     # a displayed card by its text and verify the actual reveal and result.
-    answer_key = page.evaluate("""Object.fromEntries(cantoneseQuiz.bank.map(
-        ([,prompt,options,key])=>[prompt,options[key]]))""")
+    answer_key = {prompt: options[key] for _, prompt, options, key, _ in bank(page, quiz)}
     page.evaluate("Math.random=()=>71/4294967296")
     click(page, "launch")
     assert page.locator("#score-0").inner_text() == "0"
@@ -124,6 +136,8 @@ def replay(page, touch):
         choice = options.index(answer_key[prompt])
         if touch:
             page.locator(".quiz-pad "+CHOICES[choice]).tap()
+        elif controller == "gamepad":
+            page.evaluate("key=>{pads=[choosePad(key)];advance(17);pads=[choosePad()];advance(17)}", [14, 0, 15][choice])
         else:
             page.keyboard.press(["ArrowLeft", "Space", "ArrowRight"][choice])
         page.evaluate("advance(17)")
@@ -146,25 +160,26 @@ def replay(page, touch):
     return int(page.locator(".standing.seat-0 strong").inner_text().split()[0]), prompts
 
 
-def exercise(browser, file, touch, left_hand=False, name="", controller="keyboard"):
+def exercise(browser, file, touch, quiz, left_hand=False, name="", controller="keyboard"):
     size = (320, 480) if touch else (960, 640)
     page, errors = make_page(browser, file, *size, touch=touch)
     try:
         page.evaluate("""localStorage.setItem('goldfish-recess.v1',
-            JSON.stringify({scores:{quizZh:75,lights:23},played:0,won:0}))""")
+            JSON.stringify({scores:{quizZh:75,quizEn:40,lights:23},played:0,won:0}))""")
         page.reload()
         page.evaluate("advance(16)")
         click(page, "records")
-        assert page.locator('[data-id="quizZh"] small').inner_text() == "75 分"
-        assert page.locator('[data-id="lights"] small').inner_text() == "23 分"
+        original_bests = {"quizZh": 75, "quizEn": 40, "lights": 23}
+        for game, best in original_bests.items():
+            assert page.locator(f'[data-id="{game}"] small').inner_text() == f"{best} 分"
         click(page, "home")
-        target = enter(page, left_hand)
+        target = enter(page, left_hand, quiz)
         correct = target["reveal"]["correct"]
         wrong = (correct + 1) % 3
         snapshot(page, name+"-question")
         keys = check_layout(page)
         if touch:
-            page.set_viewport_size({"width": 568, "height": 260})
+            page.set_viewport_size({"width": 568, "height": 320 if quiz == "quizEn" else 260})
             page.evaluate("advance(16)")
             check_layout(page)
             snapshot(page, name+"-landscape")
@@ -172,7 +187,7 @@ def exercise(browser, file, touch, left_hand=False, name="", controller="keyboar
                 page.set_viewport_size({"width": 320, "height": 480})
                 page.evaluate("advance(16)")
         else:
-            check_fonts(page)
+            check_fonts(page, quiz)
         assert page.locator(".quiz-question").inner_text() == target["prompt"]
         assert page.locator(".quiz-card span").all_inner_texts() == target["options"]
         assert page.locator(".quiz-card.correct").count() == 0
@@ -200,7 +215,9 @@ def exercise(browser, file, touch, left_hand=False, name="", controller="keyboar
             if controller == "gamepad":
                 pad_key = [14, 0, 15][correct]
                 page.keyboard.press("Escape")
-                page.evaluate("key=>{pads=[choosePad(key)];advance(17)}", pad_key)
+                # Sample the held pad after Resume so A can still confirm
+                # menus, and the held answer is ignored in play.
+                page.evaluate("key=>{pads=[choosePad(key)]}", pad_key)
                 click(page, "resume")
                 page.evaluate("advance(34)")
                 assert page.locator(".quiz-seats span").first.inner_text() == "未揀"
@@ -250,11 +267,11 @@ def exercise(browser, file, touch, left_hand=False, name="", controller="keyboar
         assert page.locator(".quiz-seats span").first.inner_text() == "未揀"
         if not touch:
             # Enter activates a focused answer as a regular button.
-            second_wrong = page.evaluate("""seed=>{
-                const s=Recess.create('quizZh',{humans:4,seed});
+            second_wrong = page.evaluate("""([quiz,seed])=>{
+                const s=Recess.create(quiz,{humans:4,seed});
                 for(let i=0;i<1152;i++) Recess.step(s);
                 return (Recess.quizView(s).reveal.correct+1)%3;
-            }""", SEED)
+            }""", [quiz, SEED])
             page.locator(".quiz-pad "+CHOICES[second_wrong]).focus()
             page.keyboard.press("Enter")
             page.evaluate("advance(17)")
@@ -273,17 +290,17 @@ def exercise(browser, file, touch, left_hand=False, name="", controller="keyboar
         fits(page)
         dialog_height = page.locator("#dialog").evaluate("el=>[el.scrollHeight,el.clientHeight]")
         assert dialog_height[0] <= dialog_height[1]+1, dialog_height
-        assert page.evaluate("JSON.parse(localStorage.getItem('goldfish-recess.v1')).scores.quizZh") == 150
+        assert page.evaluate("id=>JSON.parse(localStorage.getItem('goldfish-recess.v1')).scores[id]", quiz) == 150
         assert page.evaluate("JSON.parse(localStorage.getItem('goldfish-recess.v1')).played") == 0
         snapshot(page, name+"-final")
-        score, replay_prompts = replay(page, touch)
+        score, replay_prompts = replay(page, touch, quiz, controller)
         assert replay_prompts[0] != target["prompt"]
         assert score > 150
         page.reload()
         page.evaluate("advance(16)")
         click(page, "records")
-        assert page.locator('[data-id="quizZh"] small').inner_text() == f"{score} 分"
-        assert page.locator('[data-id="lights"] small').inner_text() == "23 分"
+        for game, best in {**original_bests, quiz: score}.items():
+            assert page.locator(f'[data-id="{game}"] small').inner_text() == f"{best} 分"
         assert page.locator(".book-totals b").all_inner_texts() == ["0", "0"]
         assert not errors, errors
         return [target["id"], target["prompt"], target["options"], keys, score, replay_prompts]
@@ -292,14 +309,17 @@ def exercise(browser, file, touch, left_hand=False, name="", controller="keyboar
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--quiz", choices=QUIZZES, default="quizZh")
+    args = parser.parse_args()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         try:
-            keyboard = [exercise(browser, file, False, name=f"keyboard-{i}",
+            keyboard = [exercise(browser, file, False, args.quiz, name=f"{args.quiz}-keyboard-{i}",
                                  controller="gamepad" if i else "keyboard") for i, file in enumerate(PAGES)]
             assert keyboard[0] == keyboard[1]
-            touch = [exercise(browser, file, True, i == 1, name=f"touch-{i}") for i, file in enumerate(PAGES)]
+            touch = [exercise(browser, file, True, args.quiz, i == 1, name=f"{args.quiz}-touch-{i}") for i, file in enumerate(PAGES)]
             assert touch[0] == touch[1]
-            print("Source and standalone quiz states match. Keyboard, gamepad, touch, pause, replay and records passed.")
+            print(f"{args.quiz}: source and standalone agree. Keyboard, simulated gamepad, touch, pause, replay and records passed.")
         finally:
             browser.close()

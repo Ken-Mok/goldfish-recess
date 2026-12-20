@@ -1,18 +1,20 @@
 """Measure every quiz card in Chromium and capture controlled reveal states."""
+import argparse
 import json
 import os
 
 from playwright.sync_api import sync_playwright
 
 from browser_smoke import click, make_page
-from quiz_play import PAGES, check_fonts, check_layout, enter, snapshot
+from quiz_play import PAGES, QUIZZES, check_fonts, check_layout, enter, snapshot
 
 SIZES = ((320, 480), (568, 320))
 
 # Render controlled public states through the same board used in practice.
-SWEEP = """() => {
+SWEEP = """quiz => {
+    const edition=quiz==='quizEn'?englishQuiz:cantoneseQuiz;
     const root=document.querySelector('.quiz-board');
-    const renderer=quizBoard(root,document.querySelector('#time'));
+    const renderer=quizBoard(root,document.querySelector('#time'),edition);
     const board=document.querySelector('.quiz-console');
     const buttons=[...document.querySelectorAll('.quiz-pad button')];
     const prompt=root.querySelector('.quiz-question');
@@ -22,7 +24,7 @@ SWEEP = """() => {
     const guide=document.querySelector('.quiz-guide');
     const faults=[];
     const maxima={clueLines:0,revealLines:0,optionLines:0};
-    let longest;
+    let longest,longestOption;
     const within=(outer,r)=>r.left>=outer.left-1 && r.top>=outer.top-1 &&
         r.right<=outer.right+1 && r.bottom<=outer.bottom+1;
     const report=(id,what,detail)=>{if(faults.length<12) faults.push({id,what,detail});};
@@ -32,6 +34,13 @@ SWEEP = """() => {
         const rows=[...range.getClientRects()].filter(r=>r.width>0);
         const lines=new Set(rows.map(r=>Math.round(r.top))).size;
         const rect=el.getBoundingClientRect();
+        if(edition.lang==='en') for(const word of el.textContent.matchAll(/[A-Za-z]+(?:[-'][A-Za-z]+)*/g)) {
+            const token=document.createRange();
+            token.setStart(el.firstChild,word.index);
+            token.setEnd(el.firstChild,word.index+word[0].length);
+            const tokenLines=new Set([...token.getClientRects()].map(r=>Math.round(r.top)));
+            if(tokenLines.size!==1) report(id,'split English word',word[0]);
+        }
         if(!el.textContent || !lines || lines>2 ||
             !getComputedStyle(el).fontFamily.includes('Recess') ||
             el.scrollWidth>el.clientWidth+1 ||
@@ -53,6 +62,8 @@ SWEEP = """() => {
         for(const option of cards) {
             const size=measure(option,option.closest('.quiz-card').getBoundingClientRect(),id,'card');
             maxima.optionLines=Math.max(maxima.optionLines,size.lines);
+            if(!longestOption || size.width>longestOption.width)
+                longestOption={id,text:option.textContent,width:size.width};
         }
         if(!reveal) return clue;
         const line=measure(punchline,field,id,'punchline');
@@ -63,7 +74,7 @@ SWEEP = """() => {
             report(id,'reactions');
         return clue;
     };
-    for(const [id,text,options,key,joke] of cantoneseQuiz.bank) {
+    for(const [id,text,options,key,joke] of edition.bank) {
         for(let offset=0;offset<3;offset++) {
             const order=[0,1,2].map(i=>(i+offset)%3);
             const right=order.indexOf(key);
@@ -83,18 +94,19 @@ SWEEP = """() => {
             check(id,true);
         }
     }
-    return {faults,maxima,longest,entries:cantoneseQuiz.bank.length};
+    return {faults,maxima,longest,longestOption,entries:edition.bank.length};
 }"""
 
 # Use the game engine to resolve these rather than assigning CSS classes
 # in the fixture. The UI shares this renderer with the playable quiz.
-REACTION = """([id,kind]) => {
-    const s=Recess.create('quizZh',{humans:4,seed:52});
-    const [,prompt,options,correct,punchline]=cantoneseQuiz.bank.find(card=>card[0]===id);
+REACTION = """([quiz,id,kind]) => {
+    const edition=quiz==='quizEn'?englishQuiz:cantoneseQuiz;
+    const s=Recess.create(quiz,{humans:4,seed:52});
+    const [,prompt,options,correct,punchline]=edition.bank.find(card=>card[0]===id);
     const right=[1,4,2][correct],wrong=[1,4,2][(correct+1)%3];
     s.deck[0]={id,prompt,options,correct,punchline};
     const root=document.querySelector('.quiz-board');
-    const render=quizBoard(root,document.querySelector('#time'));
+    const render=quizBoard(root,document.querySelector('#time'),edition);
     const picks={
         long:[],sole:[right,wrong,wrong,wrong],
         'all-wrong':[wrong,wrong,wrong,wrong],'all-timeout':[0,0,0,0],
@@ -115,13 +127,13 @@ REACTION = """([id,kind]) => {
 }"""
 
 
-def layouts(browser, file, size, left, name):
+def layouts(browser, file, size, left, name, quiz):
     page, errors = make_page(browser, file, *size, touch=True)
     try:
-        enter(page, left)
+        enter(page, left, quiz)
         check_layout(page)
-        check_fonts(page)
-        metrics = page.evaluate(SWEEP)
+        check_fonts(page, quiz)
+        metrics = page.evaluate(SWEEP, quiz)
         print(name, json.dumps(metrics), flush=True)
         assert metrics["entries"] == 100 and not metrics["faults"], metrics
         if left:
@@ -134,20 +146,24 @@ def layouts(browser, file, size, left, name):
                 "mixed": ("mixed", ["correct", "puzzled", "timeout", "correct"], "啱嘅係"),
             }
             for kind, (outcome, faces, cue) in expected.items():
-                shown = page.evaluate(REACTION, [metrics["longest"]["id"], kind])
+                shown = page.evaluate(REACTION, [quiz, metrics["longest"]["id"], kind])
                 assert (shown.get("outcome"), shown["faces"]) == (outcome, faces), (kind, shown)
                 assert cue in shown["guide"], (kind, shown)
                 assert bool(shown["reveal"]) == (kind != "long")
                 check_layout(page)
                 snapshot(page, f"{name}-{kind}")
-            cleared = page.evaluate(REACTION, [metrics["longest"]["id"], "long"])
+            if quiz == "quizEn":
+                page.evaluate(REACTION, [quiz, metrics["longestOption"]["id"], "sole"])
+                check_layout(page)
+                snapshot(page, f"{name}-longest-option")
+            cleared = page.evaluate(REACTION, [quiz, metrics["longest"]["id"], "long"])
             assert not cleared["faces"] and cleared.get("outcome") is None and not cleared["reveal"]
         assert not errors, errors
     finally:
         page.context.close()
 
 
-def reveal_sound(browser):
+def reveal_sound(browser, quiz):
     page, errors = make_page(browser, PAGES[1], 960, 640)
     try:
         page.evaluate("""() => {
@@ -166,7 +182,7 @@ def reveal_sound(browser):
                 finally {collect=false;quizCues.push({outcome:cue.outcome,notes});}
             };
         }""")
-        enter(page, False)
+        enter(page, False, quiz)
         page.wait_for_function("Sound.active()")
         assert page.evaluate("quizCues") == []
         page.evaluate("advance(8000)")
@@ -183,13 +199,17 @@ def reveal_sound(browser):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--quiz", choices=QUIZZES, default="quizZh")
+    args = parser.parse_args()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         try:
             for revision, file in zip(("source", "standalone"), PAGES):
                 for width, height in SIZES:
                     for left in (False, True):
-                        layouts(browser, file, (width, height), left, f"{revision}-{width}x{height}-{'left' if left else 'right'}")
-            reveal_sound(browser)
+                        name = f"{args.quiz}-{revision}-{width}x{height}-{'left' if left else 'right'}"
+                        layouts(browser, file, (width, height), left, name, args.quiz)
+            reveal_sound(browser, args.quiz)
         finally:
             browser.close()

@@ -21,7 +21,7 @@ test('the practice bank is distinct and preserves the released catalogue and see
   assert.equal(Game.catalog.length,15);
   assert.deepEqual(Game.rounds,[3,5,9,15]);
   assert.ok(!Game.playlist(16,52).includes('quizZh'));
-  assert.equal(Game.practiceCatalog.at(-1).id,'quizZh');
+  assert.equal(Game.practiceCatalog.at(-2).id,'quizZh');
   const cards=tour();
   assert.equal(cards.length,10);
   assert.equal(new Set(cards.map(q=>q.id)).size,10);
@@ -157,9 +157,11 @@ test('neither room mode can select the offline practice quiz',()=>{
     const packets=[],host={send:s=>packets.push(JSON.parse(s))};
     const lobby=new Lobby();
     lobby.message(host,{type:'create',mode});
-    lobby.message(host,{type:'configure',count:3,difficulty:1,game:'quizZh'});
-    assert.deepEqual(packets.at(-1),{type:'error',code:'settings'});
-    assert.equal(host.room.options.game,'');
+    for(const game of ['quizZh','quizEn']) {
+      lobby.message(host,{type:'configure',count:3,difficulty:1,game});
+      assert.deepEqual(packets.at(-1),{type:'error',code:'settings'});
+      assert.equal(host.room.options.game,'');
+    }
     assert.equal(host.room.round,null);
   }
 });
@@ -215,5 +217,69 @@ test('each reveal outcome is public on reveal only and emits one matching cue',(
     Game.step(s);
     assert.ok(!view(s).reveal);
     assert.deepEqual(s.signals,[]);
+  }
+});
+
+test('English is its own practice round with ten sealed timed questions',()=>{
+  const make=seed=>Game.create('quizEn',{humans:4,seed});
+  const s=make(52), english=[], other=make(71);
+  assert.equal(s.game.title,'爆笑英文版');
+  assert.equal(s.game.lang,'en');
+  assert.equal(Game.practiceCatalog.at(-2).id,'quizZh');
+  assert.equal(Game.practiceCatalog.at(-1).id,'quizEn');
+  assert.ok(!Game.catalog.some(({id})=>id==='quizEn'));
+  assert.ok(!Game.playlist(15,52).includes('quizEn'));
+  for(let i=0;i<10;i++) {
+    const q=view(s);
+    assert.equal(q.index,i);
+    assert.equal(q.left,480);
+    assert.equal(q.phase,'answer');
+    assert.ok(!('reveal' in q));
+    assert.ok(/^en-/.test(q.id));
+    english.push(q.id);
+    advance(s,480);
+    assert.equal(view(s).left,192);
+    assert.equal(view(s).reveal.outcome,'all-timeout');
+    assert.ok(/[\u3400-\u9fff]/.test(view(s).reveal.punchline));
+    advance(s,192);
+  }
+  assert.equal(new Set(english).size,10);
+  assert.deepEqual(make(52).deck.map(q=>q.id),english);
+  assert.notDeepEqual(other.deck.map(q=>q.id),english);
+  assert.equal(s.tick,6720);
+  assert.equal(s.done,true);
+});
+
+test('the English bank has 100 distinct English clues with Cantonese explanations',()=>{
+  const {bank}=require('../src/quiz-en.js');
+  const fields=bank.map(([id,prompt])=>[id,prompt]);
+  assert.equal(bank.length,100);
+  assert.equal(new Set(fields.map(([id])=>id)).size,100);
+  assert.equal(new Set(fields.map(([,prompt])=>prompt.toLowerCase())).size,100);
+  const slots=[0,0,0];
+  for(const [id,clue,options,key,reveal] of bank) {
+    assert.match(id,/^en-(0[1-9]|[1-9][0-9]|100)$/);
+    assert.equal(options.length,3,id);
+    assert.equal(new Set(options.map(option=>option.toLowerCase())).size,3,id);
+    for(const text of [clue,...options]) assert.match(text,/^[A-Za-z0-9 '"?,.-]+$/,id);
+    assert.ok(Number.isInteger(key) && key>=0 && key<3,id);
+    assert.match(reveal,/[\u3400-\u9fff]/,id);
+    assert.match(reveal,/[A-Za-z]+/,id);
+    slots[key]++;
+  }
+  assert.deepEqual(slots.slice().sort(),[33,33,34]);
+  for(const seed of [7,52,71,106]) {
+    const s=Game.create('quizEn',{humans:4,seed});
+    for(let i=0;i<10;i++) {
+      const q=view(s);
+      const [,clue,options,key,reveal]=bank.find(([id])=>id===q.id);
+      assert.equal(q.prompt,clue);
+      assert.deepEqual(q.options.toSorted(),options.toSorted());
+      advance(s,480);
+      const publicReveal=view(s).reveal;
+      assert.equal(q.options[publicReveal.correct],options[key]);
+      assert.equal(publicReveal.punchline,reveal);
+      advance(s,192);
+    }
   }
 });

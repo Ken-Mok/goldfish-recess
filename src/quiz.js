@@ -1,10 +1,10 @@
 // The bank stores the correct option's original index. Only view() supplies a board.
-function schoolQuiz({choices,FPS,flag},{bank,...identity}) {
+function schoolQuiz({choices,FPS,flag},{bank,intro='',...identity}) {
   const answerTicks=480,revealTicks=192,questions=10;
   const game={
     ...identity,quiz:true,keys:7,
     seconds:questions*(answerTicks+revealTicks)/FPS,
-    rule:`共 ${questions} 題，每題 ${answerTicks/FPS} 秒。撳 A、B 或 C，揀咗就鎖定。`,
+    rule:`共 ${questions} 題，每題 ${answerTicks/FPS} 秒。撳 A、B 或 C，揀咗就鎖定。${intro}`,
     tip:'答啱 100 分，最快答啱加 50，連續答啱每三題再加 50。尾題雙倍！'
   };
   function shuffle(items,rng) {

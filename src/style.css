@@ -1333,3 +1333,43 @@ b,strong { font-weight:400; }
 [data-outcome="all-wrong"] .quiz-ribbon:first-child {rotate:-22deg;}
 [data-outcome="all-wrong"] .quiz-ribbon:last-child {rotate:22deg;}
 [data-outcome="all-timeout"] .quiz-ribbon {filter:saturate(.2) brightness(.72);}
+
+
+/* Airmail uses local pixel art and a striped envelope edge. */
+.tile[data-theme="airmail"] {
+  background:#dbefff;border-color:#30618a;
+  box-shadow:inset 0 3px #f1f8ff,0 3px #284d7a;
+}
+.tile[data-theme="airmail"]:is(:hover,:focus-visible,.keyboard-focus) {background:#b7dfff;}
+#match .quiz-console[data-theme="airmail"] {background:#234d81;border-color:#18335f;}
+.quiz-console[data-theme="airmail"] .match-tools {background:#326fa2;box-shadow:inset 0 3px #76bce4;}
+[data-theme="airmail"] .caption>span {background:#19395d;}
+[data-theme="airmail"] .score {background:#19395d;}
+[data-theme="airmail"] .score.mine {background:#255d82;}
+.quiz-console[data-theme="airmail"] #field.quiz-board {
+  border-block:5px solid transparent;
+  background:linear-gradient(#205b8c,#19466f) padding-box,
+    repeating-linear-gradient(125deg,#d96b72 0 8px,#fff4d5 8px 16px,#58a4d6 16px 24px,#fff4d5 24px 32px) border-box;
+  box-shadow:none;
+}
+[data-theme="airmail"] .quiz-ribbon {
+  width:21px;height:13px;flex:none;clip-path:none;
+  background:linear-gradient(35deg,transparent 46%,#3475a1 47% 54%,transparent 55%) left top/50% 75% no-repeat,
+    linear-gradient(-35deg,transparent 46%,#3475a1 47% 54%,transparent 55%) right top/50% 75% no-repeat,
+    #fff1c5;
+  box-shadow:0 1px #102b52;
+}
+[data-theme="airmail"] :is(.quiz-question,.quiz-card span,.quiz-punchline) {
+  overflow-wrap:normal;word-break:normal;hyphens:none;
+}
+[data-theme="airmail"] .quiz-card {background:#f2f9ff;color:#132d55;border-color:#183a63;box-shadow:0 2px #153457;}
+[data-theme="airmail"] .quiz-card b {color:#245d95;}
+[data-theme="airmail"] .quiz-card.correct {background:#ffdf73;border-color:#fff2b8;}
+[data-theme="airmail"] .quiz-seats>div {background:#19395d;}
+[data-theme="airmail"] .quiz-guide {background:#113255;}
+.quiz-console[data-theme="airmail"] .playbar {background:#244f81;border-color:#193a61;}
+#match [data-theme="airmail"] .quiz-pad .pad-key {
+  background:#e9f6ff;color:#17345f;border-color:#17345f;
+  box-shadow:inset 0 2px #fff,0 3px #5da5d7;
+}
+[data-theme="airmail"] #count {background:#17345fbb;}
