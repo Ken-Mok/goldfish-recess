@@ -105,7 +105,9 @@ Those checks inject visibility events. A separate Chrome for Testing 161 run cha
 
 ### Keeping the screen awake
 
-The [mobile support table](https://developer.mozilla.org/en-US/docs/Web/API/WakeLock/request#browser_compatibility) lists Chrome for Android from 84 and Safari on iOS from 16.4. [WebKit introduced the feature in Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/#screen-wake-lock-api). Earlier iOS releases and some [Home Screen web apps before iOS 18.4](https://webkit.org/b/254545) may still dim or lock. A supported browser can also [release a lock to save power](https://www.w3.org/TR/screen-wake-lock/#auto-releasing-wake-locks). A host can keep the tab visible and wake the phone by hand, or choose server mode.
+The [mobile support table](https://developer.mozilla.org/en-US/docs/Web/API/WakeLock/request#browser_compatibility) lists Chrome for Android from 84 and Safari on iOS from 16.4. [WebKit introduced the feature in Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/). Earlier iOS releases and some [Home Screen web apps before iOS 18.4](https://webkit.org/b/254545) may still dim or lock. A supported browser can also [release a lock to save power](https://www.w3.org/TR/screen-wake-lock/#auto-releasing-wake-locks). A host can keep the tab visible and wake the phone by hand, or choose server mode.
+
+The [two-engine run](https://github.com/Ken-Mok/goldfish-recess/actions/runs/50601286524) used [mobile viewports](../tests/screen_awake.py) on Linux. WebKit 27.2 granted the native request and Chromium 161 declined it. Both completed the round with no active lock at results. Simulating an unsupported browser, a grant, denial, revocation and a late grant also allowed play to continue. Neither the guest nor a server-mode host made a request. Physical phone sleep and battery behaviour remain untested.
 
 ## Limits
 
