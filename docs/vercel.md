@@ -72,6 +72,8 @@ vercel deploy --prod
 .venv/bin/python tests/online_party.py https://goldfish-recess.vercel.app/
 ```
 
+After verification passes, move the shipped changes from [Unreleased](../CHANGELOG.md#unreleased) into a release entry. Record the package version, verified production date and exact source tag or commit. Link any source ZIP to that revision and leave any unshipped changes under Unreleased.
+
 The party test prints aggregate game message sizes. WebSocket payloads include both directions on all four devices. The direct total counts each data channel send once. These numbers exclude page loads, protocol overhead, function duration and internal cache activity. Consult the project usage dashboard for actual metered usage.
 
 For a failed release, promote the previous verified deployment in the same project's Deployments view and repeat the short match. Existing sockets can remain on their previous version until reconnected. Keep the regional cache namespace compatible for compatible releases. Bump it when the room snapshot or transport changes incompatibly, and allow existing parties to finish before that rollout.

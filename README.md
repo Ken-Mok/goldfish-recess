@@ -2,7 +2,7 @@
 
 <a href="https://goldfish-recess.vercel.app/"><img align="right" src="docs/play-qr.png" width="164" height="164" alt="Scan to open Goldfish Recess on your phone"></a>
 
-**[Play in your browser](https://goldfish-recess.vercel.app/)** · [Download the game as a ZIP](https://github.com/Ken-Mok/goldfish-recess/archive/refs/heads/main.zip)
+**[Play in your browser](https://goldfish-recess.vercel.app/)** · [Download the main branch as a ZIP](https://github.com/Ken-Mok/goldfish-recess/archive/refs/heads/main.zip) · [Changelog and verified release ZIP](CHANGELOG.md)
 
 Play 15 Cantonese mini-games with four original classmates at a seaside school. Play solo against three computer classmates or join a room for two to four people. Each person uses their own device.
 
