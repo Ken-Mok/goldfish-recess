@@ -8,6 +8,7 @@
   const campus=new Scenery.Home($('campus'));
   const title=new Pixels.Pen($('title-art'));
   const hub=new Controls.Hub(controlChanged);
+  const scoreSpeech=scoreAnnouncements($('score-announcer'));
   const padKeys=[];
   const contacts=new Map();
   function clearControls(waitForPad=false) {
@@ -134,7 +135,7 @@
     const code=Online.invited();
     // Old QR codes ended in #online. They now open the same title screen.
     if(location.hash==='#online' || (code && !Online.valid(code))) Online.setHash();
-    stage='home';lastPaint=-1;
+    stage='home';lastPaint=-1;scoreSpeech.reset();
     clearControls(); match.hidden=shade.hidden=true;
     $('tools').hidden=home.hidden=false;
     match.replaceChildren();dialog.replaceChildren();
@@ -147,7 +148,7 @@
     focus($('main-menu').firstElementChild);
   }
   function panel(type,heading,content,{back='',start='',wide=false,over=false}={}) {
-    stage=type;lastPaint=-1;clearControls();
+    stage=type;lastPaint=-1;scoreSpeech.reset();clearControls();
     $('tools').hidden=home.hidden=true;
     match.hidden=!over; match.inert=over;
     shade.hidden=false;shade.classList.toggle('over-game',over);
@@ -288,6 +289,7 @@
     const g=round.game;
     const overlay=overlayPad(g);
     elapsed=0;carry=0;clearControls();stage='countdown';
+    scoreSpeech.reset(round.players[mySeat()].score);
     shade.hidden=home.hidden=$('tools').hidden=true;
     match.inert=false;match.hidden=false;
     const moveHint=g.keys&Recess.UP?(overlay?'360° 搖桿':'上下左右')+'　':g.keys&Recess.DOWN?g.moveLabel+'　':g.keys&Recess.LEFT?'左右 ＋ ':'';
@@ -315,6 +317,20 @@
     renderer.draw(round);
     $('announcer').textContent=g.title+'。'+instructions(g).rule;
     if(!net) Sound.effect('count');
+  }
+  function updateScoreSpeech(now) {
+    const p=round.players[mySeat()];
+    const room=net?.room;
+    if(document.hidden || (net && (!room || room.paused || net.direct?.waiting(now)))) {
+      scoreSpeech.reset(p.score);
+      return;
+    }
+    const chalk=round.id==='memory' || round.id==='math';
+    const lights=round.id==='lights' && round.phase!=='green';
+    const beach=round.id==='shells' && ((round.tide && round.tick<=round.tide.crest) ||
+      round.throws.some(ball=>ball.to===p.i));
+    const ending=Number.isFinite(round.remaining) && round.remaining<=1.5;
+    scoreSpeech.update(p.score,now,p.incoming || lights || beach || ending || (chalk && round.phase!=='reveal'));
   }
   function scoreTag(p) {
     return (p.i+1)+'P'+(mySeat()===p.i?' 你':p.cpu?' 電腦':'');
@@ -388,6 +404,7 @@
   }
   function resume() {
     clearControls();stage=wasPlaying;match.inert=false;shade.hidden=true;carry=0;
+    scoreSpeech.reset(round.players[mySeat()].score);
     lastFrame=performance.now();Sound.effect('go');
   }
   function confirmLeave() {
@@ -503,7 +520,9 @@
       const reset=!isInGame() || old?.run!==info.run;
       networkFrame(info.round);
       if(reset) showField();
-      if(info.paused || old?.paused || (!reset && info.epoch!==old?.epoch)) clearControls(true);
+      if(info.paused || old?.paused || (!reset && info.epoch!==old?.epoch)) {
+        clearControls(true);scoreSpeech.reset(round.players[mySeat()].score);
+      }
       if(stage==='countdown' && info.stage==='play') hub.scan();
       stage=info.stage;
       for(const p of round.players) $('tag-'+p.i).textContent=scoreTag(p);
@@ -812,7 +831,7 @@
     else if(isInGame()) pause();
   }
   window.addEventListener('hashchange',routeInvitation);
-  window.addEventListener('pagehide',()=>net?.release());
+  window.addEventListener('pagehide',()=>{scoreSpeech.reset();net?.release();});
   window.addEventListener('pageshow',event=>{
     Sound.restore();
     if(event.persisted && net) net.connect();
@@ -820,6 +839,7 @@
   window.addEventListener('focus',Sound.restore);
   window.addEventListener('blur',blur);
   document.addEventListener('visibilitychange',()=>{
+    scoreSpeech.reset();
     // A guest sends its release while the link still accepts input.
     if(document.hidden) blur();
     else Sound.restore();
@@ -868,6 +888,7 @@
       lastPaint=now;
     }
     if(isInGame()) {if(net) updateOnline(now);else updateGame(dt);}
+    if(stage==='play') updateScoreSpeech(now);
     const quiet=document.hidden || net?.room?.paused || ['paused','leave','countdown'].includes(stage);
     Sound.music(quiet?'':stage==='play'?(['memory','music','lights'].includes(round.id)?'':'play'):'menu');
     requestAnimationFrame(frame);

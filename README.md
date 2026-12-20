@@ -85,6 +85,20 @@ After an interruption, the game tries to resume audio when you return. If the sp
 
 Choose **輕鬆**, **普通** or **高手** in the setup screen or as the host of a room with fewer than four players. Easy opponents never initiate optional tricks. They still play the game, including passing bombs. Expert opponents react faster and make fewer mistakes. The same points and controls apply at every level.
 
+## Keyboard, sound and screen readers
+
+Use arrow keys and Enter to choose a mode and a game. Tab moves between controls. During a round, use the keys shown in its instructions. Arrows or WASD steer in movement games. Space performs the star action. The help panel lists the keys for choices and tricks. Esc pauses a solo round or opens the leave prompt in a room.
+
+The screen reader's polite score status says how much **your seat** gained or lost and your new total in Cantonese. Changes close together are combined. A burst that returns to the same total stays quiet. Score updates wait through countdowns, critical warnings and sealed prompts, and pending updates are cleared for results. The game's speaker controls music and effects independently of your screen reader's voice. Use the game speaker or a keyboard gesture to enable browser audio if needed.
+
+The field is a labelled canvas. Its moving objects, positions and timing cues have no equivalent navigable controls or descriptions for a screen reader. Keyboard instructions, game audio and score status help with feedback. They provide partial access to the mini-games.
+
+For a manual reader check, enable your screen reader, then use the keyboard to open **一個人玩**, **自由練習**, and **心算鬥大細**. Use a sighted helper to read the first on-screen question if needed. Press left or right for the larger side, or Space for equal. Listen for a single **加 2 分，而家 2 分。** after reveal and verify that Esc does not repeat the score. Repeat as the second device in a local room with the host answering alone first. The guest should stay quiet on the host's score and announce only their own correct answer after reveal.
+
+A Fish game Cloud check with Orca 48.1 and headed Chromium 156 recorded one score utterance after the maths reveal and no repeat on pause. That check used AT-SPI and a virtual audio sink. Speaker playback, pronunciation and other screen-reader and browser combinations still need listening checks.
+
+Automated Chromium checks cover the live region in the accessibility tree, rapid gains and losses, pauses, and the second seat in direct and server rooms. They check that memory prompts and sealed taps never reach the score status. Run the script without a URL to check the offline source, or with the root URL of a loopback server and optional `--server` to check that transport. [Score announcement checks](tests/score_announcements.py)
+
 ## Playing tricks
 
 Use **整** to target the highest-scoring available rival. A chest shake gives priority to players who are opening chests. The button turns red and says **擋** during the 0.9-second response window. Tap it to defend, even if the 4.5-second recharge bar is still filling. After the attempt the target gets 2.2 seconds of protection. A player who is already under attack cannot be targeted again.
