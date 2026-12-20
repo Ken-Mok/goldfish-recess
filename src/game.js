@@ -75,7 +75,7 @@ const Recess = (() => {
   const seatX=i=>48+i*96;
   const laneY=i=>76+i*42;
   function create(id,{humans=1,difficulty=1,seed=1}={}) {
-    const game=practiceCatalog.find(entry=>entry.id===id);
+    const game=catalog.find(entry=>entry.id===id);
     if(!game) throw new Error('Unknown mini-game '+id);
     const s={id,game,humans,difficulty, rng:random(seed), botRng:random(seed^0x7731b212),
       tick:0,time:0,remaining:game.seconds??null,done:false,signals:[],fx:[],objects:[],
@@ -461,11 +461,12 @@ const Recess = (() => {
   const en=typeof module==='undefined'?englishQuiz:require('./quiz-en.js');
   const facts=typeof module==='undefined'?factsQuiz:require('./quiz-facts.js');
   const quizzes=[zh,en,facts].map(edition=>makeQuiz({choices,FPS,flag},edition));
-  for(const quiz of quizzes) rules[quiz.game.id]=quiz;
-  const practiceCatalog=[...catalog,...quizzes.map(quiz=>quiz.game)];
-  const roomCatalog=practiceCatalog;
   for(const game of catalog) tricks.register(game);
-  const rounds=[3,5,9,catalog.length];
+  for(const quiz of quizzes) {
+    catalog.push(quiz.game);
+    rules[quiz.game.id]=quiz;
+  }
+  const rounds=[3,5,9,15,catalog.length];
   function restoreRules(s) {
     if(s.game.bounds && !s.fieldVersion) {
       // Older lane checkpoints have no shared positions or item owners.
@@ -532,7 +533,7 @@ const Recess = (() => {
     });
     return changed?{...s,players}:null;
   }
-  return {SEATS,catalog,practiceCatalog,roomCatalog,quizView:s=>rules[s.id].view(s),
+  return {SEATS,catalog,quizView:s=>rules[s.id].view(s),
     quizTakeover:(s,p)=>rules[s.id].takeover(s,p),quizVote:(s,i,message)=>rules[s.id].vote(s,i,message),
     rounds,playlist,awards,ranks,addScores,create,step,stickKeys,motionView,random,DT,FPS,LEFT,RIGHT,ACTION,UP,DOWN,seatX,laneY,
     TRICK,TRICK_TICKS,RECHARGE_TICKS,PIE_RADIUS,restoreRules,canTrick:tricks.ready};

@@ -68,8 +68,8 @@ vercel deploy --prod
 ## Verification and rollback
 
 1. Confirm the deployment is Ready and the production alias points at it. Open the game in a signed-out browser. The root URL, legacy `#online` links and copied `#room=CODE` invitations should show the title screen without opening a socket on a new device. A lobby QR code uses `#join=CODE` for direct entry. The browser replaces it with `#room=CODE` and uses its private tab key on reload. An authentication challenge on the production alias will keep friends out.
-2. Check [the health response](https://goldfish-recess.vercel.app/api/socket) for `ok`, 15 games and four seats. Use the real public address for the browser checks.
-3. Run the QR and audio checks and the short four-player match. The short match deliberately drops a replacement connection before its first packet and simulates a temporary lookup miss. It checks that the guest returns to the same seat, then blocks a keyboard wave from a touch screen. Run the moves test for the beach, traffic lights and memory. Run the long party after changes to simulation, timing or reconnections.
+2. Check [the health response](https://goldfish-recess.vercel.app/api/socket) for `ok`, 18 games and four seats. Use the real public address for the browser checks.
+3. Run the QR and audio checks and the short four-player match. The short match deliberately drops a replacement connection before its first packet and simulates a temporary lookup miss. It checks that the guest returns to the same seat, then blocks a keyboard wave from a touch screen. Run the moves test for the beach, traffic lights and memory. Run the full 18-game party in both modes after changes to simulation, timing or reconnections. Confirm all four devices reach the same ceremony, with consistent scores and stars through renewals. Verify the 15-round selection still draws a distinct subset from the same pool.
 
 ```sh
 .venv/bin/python tests/room_qr.py https://goldfish-recess.vercel.app/
@@ -80,6 +80,7 @@ vercel deploy --prod
 .venv/bin/python tests/online_smoke.py https://goldfish-recess.vercel.app/ --server
 .venv/bin/python tests/online_moves.py https://goldfish-recess.vercel.app/
 .venv/bin/python tests/online_party.py https://goldfish-recess.vercel.app/
+.venv/bin/python tests/online_party.py https://goldfish-recess.vercel.app/ --server
 ```
 
 After verification passes, move the shipped changes from [Unreleased](../CHANGELOG.md#unreleased) into a release entry. Record the package version, verified production date and exact source tag or commit. Link any source ZIP to that revision and leave any unshipped changes under Unreleased.

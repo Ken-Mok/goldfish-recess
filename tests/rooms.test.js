@@ -270,18 +270,19 @@ test('departing a brief cannot block ready players, timed-out rooms and empty ro
   assert.equal(idle.lobby.rooms.size,0);
   assert.deepEqual(idle.host.closures,[4002]);
 });
-test('only memory and maths reduce routine frames, with every cue and gap sent immediately',()=>{
-  for(const {id} of Game.catalog) {
+test('memory, maths and quizzes reduce routine frames, with every cue and gap sent immediately',()=>{
+  for(const {id,quiz} of Game.catalog) {
     const {host,room,start,launch,tick}=group();
     start(id);launch();
-    const period=id==='memory' || id==='math'?5:2;
+    const period=quiz || id==='memory' || id==='math'?5:2;
     assert.deepEqual(host.packets.filter(p=>p.type==='count').map(p=>p.countdown),[96,56,17]);
     for(let t=1;t<=60;t++) {
       tick(1);
       const event=id==='memory' && [1,31,36].includes(t);
       assert.equal(room.round.tick,t);
-      assert.equal(host.frame?.tick===t,event || t%period===0,id+' at tick '+t);
-      if(host.frame?.tick===t) assert.equal(host.optional,!event,id+' at tick '+t);
+      const sent=quiz?host.frame?.quiz.left===480-t:host.frame?.tick===t;
+      assert.equal(sent,event || t%period===0,id+' at tick '+t);
+      if(sent) assert.equal(host.optional,!event,id+' at tick '+t);
       if(event) assert.equal(host.frame.display,t===1?0:t===31?-1:1);
     }
   }
@@ -605,23 +606,31 @@ test('the server assigns a wave to the leading rival and accepts a block only fr
   }
 });
 
-test('a fifteen-round online party awards stars once per round and reuses the room',()=>{
+for(const count of [15,18]) test(`${count}-round online party awards stars once and reuses the room`,()=>{
   const {players,room,start,host,send,launch,tick}=group();
-  start('',15);
-  assert.equal(new Set(room.games).size,15);
+  start('',count);
+  assert.equal(new Set(room.games).size,count);
+  if(count===18) assert.deepEqual(new Set(room.games),new Set(Game.catalog.map(g=>g.id)));
+  const runOrder=room.games.slice();
   let expected=[0,0,0,0];
-  for(let i=0;i<15;i++) {
+  for(let i=0;i<count;i++) {
     assert.equal(room.turn,i);
     launch();
+    assert.equal(room.round.id,runOrder[i]);
     tick(Math.ceil((room.round.game.seconds??90)*60)+2);
     assert.equal(room.stage,'result');
+    if(room.round.game.quiz) assert.deepEqual(room.scores,[0,0,0,0]);
     expected=Game.addScores(expected,room.scores);
     for(const p of players) assert.deepEqual(p.last.stars,expected);
     send(players[1],'next');
     assert.equal(room.stage,'result');
+    const completed=room.run;
     send(host,'next');
+    send(host,'next',{run:completed});
+    assert.deepEqual(room.stars,expected);
   }
   assert.equal(room.stage,'final');
+  assert.equal(room.turn,count-1);
   send(host,'lobby');
   assert.equal(room.stage,'lobby');
   assert.deepEqual(room.stars,[0,0,0,0]);

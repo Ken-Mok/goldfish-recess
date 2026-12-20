@@ -1,4 +1,4 @@
-# Player review of all fifteen games
+# Player review and playtest results
 
 The eleven redesigned contests use the same space for every seat. The beach already supported shared movement. Memory, maths and rhythm keep their three distinct prompts. Check the [play guide](../README.md#mini-games) for scores and durations.
 
@@ -21,6 +21,9 @@ The eleven redesigned contests use the same space for every seat. The beach alre
 | 龍舟爭霸 | Chase a forming current or splash a rival. | Boats can bump and rocks interrupt a boost. Staying on one side of the river misses currents. |
 | 操場神射手 | Chase a rebound, attempt a steal or time a shot. | There are two balls. Simultaneous steals favour the closest rival and a shot requires a release after charging. |
 | 小食部出餐 | Choose a stocked counter for the next ingredient and find a route back. | One serving fills one ticket. Delivery earns the points. A slip preserves progress. |
+| 爆笑中文版 | Work out the Cantonese wordplay and pick A, B or C. | The first accepted tap stays locked through a reconnect. The choices stay sealed until reveal. |
+| 爆笑英文版 | Read an English clue and pick its answer. | The reveal explains the answer in Cantonese. Earliest correct taps on the same tick share the speed award. |
+| 爆笑常識版 | Pick the true answer before time runs out. | The last question doubles its award. A fully timed-out question awards zero points to every seat. |
 
 ## Reviewing a rule change
 
@@ -31,6 +34,7 @@ Use the simulation as the source of truth. [The catalogue](../src/game.js) suppl
 | `shells` | [Beach](../src/beach.js) handles shell sharing in `collect`, projectiles in `flying` and the return time in `wash`. |
 | `buns`, `hurdles`, `flight` | Each [playground](../src/playground.js) tick awards pickups or crossings. Flight uses the catalogue's `glide` and `slowTicks` with [yard movement](../src/yard.js). |
 | `lights`, `balloons`, `memory`, `math`, `music` | [Game rules](../src/game.js) define `traffic`, `racePlan`, balloon hit values and power duration, `memorySets`, `memoryReveal`, `perfectBonus`, maths `questions` and beat windows. |
+| `quizZh`, `quizEn`, `quizFacts` | [Quiz rules](../src/quiz.js) share the answer clock, scores and reveal window. Each game draws from its own bank. |
 | `parcel`, `treasure`, `fishing`, `dragon`, `hoops`, `orders` | The [activity definitions](../src/activities.js) supply catalogue entries and ticks. Check `bombs` and `throwTicks`, `unlock`, `shoal` and the bite window, `rippleTicks`, shot `range` and `shoot`, or ticket delivery. |
 
 1. Compare the changed rule with the [English table](../README.md#mini-games) and [glossary](../CONTEXT.md). Check the unit, whether a gain applies once per player or once per item, and what ends the round.
@@ -39,18 +43,18 @@ Use the simulation as the source of truth. [The catalogue](../src/game.js) suppl
 
 ## What the checks exercise
 
-- [Solo play](../tests/browser_smoke.py) checks the two menu choices, one controller and three computer classmates across a 15-round party. It also checks that the computer's score cannot replace a personal best. The phone tests verify that old records, mute and hand preferences survive a reload with a single controller. The [direct speed check](../tests/online_touch.py) holds D on one device and pushes the other player's touch stick to the right edge. Both devices must measure 116 field units per second on the beach and 125 in the balloon game. It checks confirmed positions across at least four ticks and verifies that both players stop steering on release.
+- [Solo play](../tests/browser_smoke.py) checks the two menu choices, one controller and three computer classmates across full 18-round parties and a 15-round regression. It also checks that the computer's score cannot replace a personal best. The phone tests verify that old records, mute and hand preferences survive a reload with a single controller. The [direct speed check](../tests/online_touch.py) holds D on one device and pushes the other player's touch stick to the right edge. Both devices must measure 116 field units per second on the beach and 125 in the balloon game. It checks confirmed positions across at least four ticks and verifies that both players stop steering on release.
 
-- [The scripted player](../tests/player.js) makes a decision every 100 ms using positions, prompts, warning signs and other visible cues. It competes against three Normal classmates on the same seeds as four simpler strategies. A tie for first counts as first. Run `node tests/player.js 16` for 1,200 rounds.
+- [The scripted player](../tests/player.js) makes a decision every 100 ms using positions, prompts, warning signs and other visible cues. It competes against three Normal classmates on the same seeds as four simpler strategies. A tie for first counts as first. Run `node tests/player.js 16` for 1,440 rounds across all 18 games.
 - [The browser playthrough](../tests/playthrough.py) sends keyboard events and scores in each practice game. [The phone checks](../tests/touch_play.py) use independent contacts, hand swapping, rotation, rapid reversals and the shot meter. [Shared fields](../tests/shared_yard.py) checks personal markers in a crowd, at edges and across viewport changes.
 - [The room checks](../tests/online_moves.py) compare a sweet potato hit and block, a ball throw, a tide, a yellow run, a red penalty and four independent memory patterns. The [memory observer](../tests/memory-view.js) compares the incoming board, canvas fill and Web Audio frequency at each of the 23 prompts per player. One guest renews the connection during the second set. All four perfect rows must score 33 points each over the five sets. [The party check](../tests/online_party.py) follows four seats through a real-time shuffled party. Each screen must see all four seats move diagonally on every movement board and report the same points and cumulative awards.
 - [Room QR and sound](../tests/room_qr.py) checks QR decoding and measures Web Audio output through mute and recovery.
 
 ## Seeded playthrough results
 
-The [checked-in baseline](../tests/player-baseline.json) covers 1,200 rounds. Each game and strategy uses seeds 1 through 16 in order with seat 1 against three Normal classmates. The strategies are visible cues (`cues`), no input (`idle`), holding action (`hold`), tapping action (`tap`) and cycling left, right and action (`cycle`). The driver updates its decisions every six ticks.
+The [checked-in baseline](../tests/player-baseline.json) keeps all 1,200 legacy rounds and adds 240 quiz rounds. Each game and strategy uses seeds 1 through 16 in order with seat 1 against three Normal classmates. The strategies are visible cues (`cues`), no input (`idle`), holding action (`hold`), tapping action (`tap`) and cycling left, right and action (`cycle`). The driver updates its decisions every six ticks. For quizzes, the cue strategy matches the current public prompt and shuffled options against a test answer sheet. This measures scoring and timing when the scripted seat knows the answer.
 
-The cue-following strategy led all 15 games by mean score. Its 217 first places include four ties, one each in flight, bombs, dragon boats and orders. It came first eight times in bombs, ten in snack catching and twelve in dragon boats. No simpler strategy placed first. Idle still averaged 4.75 points in bombs, where surviving a blast pays without input, and earned points in hurdles, snacks and beach shells. Repeated action taps averaged 21.1875 in hurdles. These outcomes are expected here. Scoring without steering can be part of a game's rules. The samples describe scripted decisions against computer opponents. They cannot judge human difficulty or how the basketball timing meter feels on a phone.
+In the original 15-game comparison, the cue-following strategy led all 15 games by mean score. Its 217 first places include four ties, one each in flight, bombs, dragon boats and orders. It came first eight times in bombs, ten in snack catching and twelve in dragon boats. No simpler strategy placed first. Idle still averaged 4.75 points in bombs, where surviving a blast pays without input, and earned points in hurdles, snacks and beach shells. Repeated action taps averaged 21.1875 in hurdles. These outcomes are expected here. Scoring without steering can be part of a game's rules. The samples describe scripted decisions against computer opponents. They cannot judge human difficulty or how the basketball timing meter feels on a phone.
 
 ```sh
 node tests/player.js 16
@@ -63,7 +67,24 @@ The original table rounds point averages to one decimal. JSON keeps exact point 
 
 The **Compare seeded player scores** step in **Game checks** publishes the comparison in the run summary. It reports changed scores and placements and calls out gains by simpler strategies. Invalid or incomplete data fails the check. Changes in valid results are advisory in ordinary CI. Review the changed seeds and each game's intended rules before updating the baseline. Use `--strict` when an experiment calls for an exact match. It fails on any changed sample. To refresh the baseline after a reviewed rules, strategy or catalogue change, run `node tests/player.js 16 --json > tests/player-baseline.json` and review the diff for every changed row. The optional baseline path lets the comparison use a separate reviewed copy during an experiment. [Game checks workflow](../.github/workflows/ci.yml)
 
+## Full 18-game party results
+
+The 18-game build was exercised on the Fish game Cloud computer with Chromium 158.0.8127.0. Each real-time party used four browser contexts, three with mobile touch emulation and one with keyboard controls. The rooms ran against `npm start` on loopback. Each game appeared once. Finish times include room setup and the final ceremony. The quiz players used rotating choices for the first nine questions and let question ten time out.
+
+| Room mode | Time through ceremony | Final stars in seat order | WebSocket bytes, sent and received | WebRTC bytes, sent once |
+| --- | ---: | --- | ---: | ---: |
+| WebRTC direct | 10 min 46 s | 66, 54, 61, 57 | 240,224 | 60,775,163 |
+| Local server | 10 min 52 s | 60, 64, 64, 55 | 82,420,912 | 0 |
+
+All four devices agreed on every round score, award and final standing. Renewals kept the same seats. The browser verified the final record again after renewal and a guest reload. In server mode a guest rejoined after computer takeover, and that round was excluded from the guest's personal bests. The server ceremony showed both players tied on 64 stars. The local health and socket paths reported 18 games and four seats.
+
+Offline Chromium runs used the game's simulated animation clock with network access disabled. `index.html` and `dist/goldfish-recess.html` each completed a full 18-game party and all 18 practices. The source also completed a 15-game draw and a seeded three-game party with tied winners. Menu traversal, scroll and local fonts were checked in both files, with keyboard and simulated gamepad inputs. The layout suite measured all 300 quiz clues and reveals, both hands, five phone sizes and the special reactions. The standalone measured **939,784 raw bytes**, leaving 60,216 under the cap.
+
+These are local browser measurements. Payloads exclude downloads, transport overhead and cache traffic. The server run uses the local room server and the device controls are emulated. The historical results below used 15 games and a different timing endpoint. [Browser setup and commands](../README.md#chromium-browser-checks)
+
 ## Four-player session results
+
+Historical 15-game sessions from before the quizzes joined the playlist.
 
 On 20 December 2026, four browser sessions played all 15 games in real time. Each screen showed diagonal movement by all four players on the 12 shared fields. The players kept their seats through automatic connection renewals, agreed on every round score and star award, and returned to the lobby after the ceremony.
 
@@ -78,7 +99,7 @@ Both room modes also passed short matches on the public site. Separate matches w
 
 ## Measuring a player's traffic
 
-Run these [party checks](../tests/online_party.py) one at a time against `npm start`. They use four independent Chromium contexts. The landscape host and two guests use touch. The third seat uses a keyboard. At the start of each round, all four players hold an action for about 720 ms with diagonal steering or a choice, then tap once. In the traffic light game they wait for green. The rest of each round runs in real time.
+Run these [party checks](../tests/online_party.py) one at a time against `npm start`. They use four independent Chromium contexts. The landscape host and two guests use touch. The third seat uses a keyboard. At the start of each original game, all four players hold an action for about 720 ms with diagonal steering or a choice, then tap once. In the traffic light game they wait for green. In the quizzes each seat rotates through choices during the first nine questions. The tenth times out. The rounds use real time.
 
 ```sh
 .venv/bin/python tests/online_party.py --traffic dist/direct-traffic.json

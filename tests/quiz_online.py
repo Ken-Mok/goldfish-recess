@@ -148,7 +148,7 @@ def party(browser, url, mode, game, count, evidence=None):
         host=pages[0]
         for page in pages:
             wait_for(page,f".person.here:nth-child({count})")
-        assert host.locator('#room-game option').count()==22
+        assert host.locator('#room-game option').count()==23
         host.locator("#room-game").select_option(game)
         for page in pages[1:]:
             wait_for(page,f".instructions:has-text('{title}')")

@@ -957,7 +957,7 @@ b,strong { font-weight:400; }
   #match .overlay .pads .pad.action .prank-key {left:calc((var(--left-hand) - var(--trick))/2);top:63%;}
 }
 
-/* Fifteen mini-games fit in three rows on wide screens. */
+/* Keep the game picker and record book scrollable on compact screens. */
 #dialog:is(.panel-pick,.panel-records) {width:min(100%,43em);}
 @media (min-width:620px) {
   .games-grid {grid-template-columns:repeat(5,minmax(0,1fr));}

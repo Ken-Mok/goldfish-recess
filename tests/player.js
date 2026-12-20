@@ -1,6 +1,6 @@
 // A repeatable playthrough driven by visible cues. The browser runs the same
 // choices via keyboard events. This is an observant player, not a human study.
-function playerPolicy(Game) {
+function playerPolicy(Game, answerQuiz) {
   const {LEFT:L,RIGHT:R,UP:U,DOWN:D,ACTION:A,TRICK:T}=Game;
   const value=expr=>{
     const [a,op,b]=expr.split(' ');
@@ -70,6 +70,11 @@ function playerPolicy(Game) {
           if(ring.y-p.y>24 && p.vy>=0) held|=D;
           if(p.y+p.vy*.16>ring.y+36) fire(A,.17);
         } else held=move(96-p.x);
+        break;
+      }
+      case 'quizZh': case 'quizEn': case 'quizFacts': {
+        const q=Game.quizView(s);
+        if(q.phase==='answer' && !q.ready[0]) fire([L,A,R][q.options.indexOf(answerQuiz(s.id,q.prompt))]);
         break;
       }
       case 'memory':
@@ -160,12 +165,18 @@ function summarize(rounds) {
 // Holding the primary key and rapidly tapping it are separate behaviours.
 function review(Game,trials) {
   const rows=[];
+  const banks=new Map(Game.catalog.filter(g=>g.quiz).map(({id})=>{
+    const edition={quizZh:'zh',quizEn:'en',quizFacts:'facts'}[id];
+    const {bank}=require('../src/quiz-'+edition+'.js');
+    return [id,new Map(bank.map(([,prompt,options,key])=>[prompt,options[key]]))];
+  }));
+  const answerQuiz=(id,prompt)=>banks.get(id).get(prompt);
   for(const game of Game.catalog) {
     for(const strategy of strategies) {
       const rounds=[];
       for(let seed=1;seed<=trials;seed++) {
         const s=Game.create(game.id,{humans:1,difficulty:1,seed});
-        const decide=playerPolicy(Game);
+        const decide=playerPolicy(Game,answerQuiz);
         let held=0;
         while(!s.done) {
           let pressed=0;

@@ -4,7 +4,7 @@
 
 **[Play in your browser](https://goldfish-recess.vercel.app/)** · [Download the main branch as a ZIP](https://github.com/Ken-Mok/goldfish-recess/archive/refs/heads/main.zip) · [Changelog and verified release ZIP](CHANGELOG.md)
 
-Play 15 Cantonese mini-games with four original classmates at a seaside school. Play solo against three computer classmates or join a room for two to four people. Each person uses their own device.
+Play 18 Cantonese mini-games with four original classmates at a seaside school. Play solo against three computer classmates or join a room for two to four people. Each person uses their own device.
 
 Scan the QR code for the title screen. Choose **一個人玩** for one player or **連機對戰** to invite friends. The QR code inside a room takes friends straight to that room.
 
@@ -25,7 +25,7 @@ Your browser can save the **record book, sound and hand settings** on this devic
 
 1. Choose **連機對戰**, select **WebRTC 直連** or **Vercel 伺服器** and press **開新房間**. Each player needs a browser on their own device. Guests automatically use the host's choice.
 2. Show friends the room QR code. Tap **撳碼放大** to enlarge it and watch the player count update. Scanning and opening this code joins the room directly. For friends elsewhere, send **複製邀請連結**. They open it and select **連機對戰** on the title screen to join the room shown on the button. They can also enter the six-character code under **加入房間**.
-3. With two to four players, the host selects a game or a random series of 3, 5, 9 or 15 rounds. Computer players fill empty seats. Start with **開始派對**. Everyone selects **準備好** before each round.
+3. With two to four players, the host selects a game or a random series of 3, 5, 9, 15 or 18 rounds. Computer players fill empty seats. Start with **開始派對**. Everyone selects **準備好** before each round.
 4. The host advances from results to the next game or the awards ceremony. **返回房間** keeps the same invitation for the next party.
 
 The site is public. New players can join only while the room is in the lobby.
@@ -59,9 +59,9 @@ In a full direct room, the host sends a board update to each of three guests. Ea
 
 ## Solo and offline play
 
-Choose **一個人玩** and pick your classmate and computer difficulty. Start a party of 3, 5, 9 or 15 rounds, or use **自由練習** to choose and replay one mini-game. Both options work offline. You can also [build a self-contained offline file](#build-and-verify).
+Choose **一個人玩** and pick your classmate and computer difficulty. Start a party of 3, 5, 9, 15 or 18 rounds, or use **自由練習** to choose and replay one mini-game. Both options work offline. You can also [build a self-contained offline file](#build-and-verify).
 
-**爆笑中文版**, **爆笑英文版** and **爆笑常識版** are quizzes you can play in **自由練習** or select as a single room game under **指定一關**. Random parties still use the original 15 games. Each quiz draws ten questions from its own bank of 100 and saves a separate personal best. Choose A, B or C within eight seconds, then read the 3.2-second reveal. The English edition explains its English wordplay in Cantonese. The Facts edition explains each answer before its Cantonese gag. A single correct player gets the spotlight. Room screens show who has locked a choice, then show the choices, answer and points at reveal. Use a trusted direct host. Every copy includes the offline question banks. [Facts editorial references](docs/facts-quiz-sources.md)
+**爆笑中文版**, **爆笑英文版** and **爆笑常識版** are quizzes you can play in **自由練習** or select as a single room game under **指定一關**. They also appear in shuffled parties. A full 18-round party plays each game once, while shorter parties draw distinct games from the same pool. Each quiz draws ten questions from its own bank of 100 and saves a separate personal best. Choose A, B or C within eight seconds, then read the 3.2-second reveal. The English edition explains its English wordplay in Cantonese. The Facts edition explains each answer before its Cantonese gag. A single correct player gets the spotlight. Room screens show who has locked a choice, then show the choices, answer and points at reveal. Use a trusted direct host. Every copy includes the offline question banks. [Facts editorial references](docs/facts-quiz-sources.md)
 
 Browsers [handle saved data for local files differently](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage#description). If your browser shows local storage in its developer tools, open the downloaded game, delete only the `goldfish-recess.v1` entry for that file and reload before playing again. This resets the record book and settings together.
 
@@ -74,11 +74,11 @@ Each device has one controller. Your keys stay the same in a room, whichever sea
 | Eleven games with a 360° stick | WASD or arrow keys | Space | E where available |
 | 紙飛機穿雲 | A and D or left and right to steer, S or down to dive | Tap Space to climb | E |
 | Memory, maths and rhythm | A or left for the left prompt, D or right for the right prompt | W, up or Space for the centre prompt | S or down |
-| 爆笑中文版 | A or left for choice A, D or right for choice C | Space for choice B |  |
+| All three comedy quizzes | A or left for choice A, D or right for choice C | Space for choice B |  |
 
 In solo **紅綠燈衝刺**, you can also drag the on-screen joystick with a mouse and press Space to sprint.
 
-On a gamepad, use the D-pad or left stick for movement, A for action and B for tricks or blocks. The game uses the first connected gamepad reported by the browser. In 爆笑中文版, left, the A button and right map to choices A, B and C.
+On a gamepad, use the D-pad or left stick for movement, A for action and B for tricks or blocks. The game uses the first connected gamepad reported by the browser. In the three comedy quizzes, left, the A button and right map to choices A, B and C.
 
 **On a phone**, the strip under the field shows your place in this round and a short cue. In solo play or a room, tap **手掣調位** before a round to swap the controls between hands. Your browser remembers the choice when storage is available. Friends in the same room can each choose a different layout.
 
@@ -127,7 +127,7 @@ In **炸彈傳傳傳**, a bomb can burst during a pass. The display counts bombs
 
 ## Mini-games
 
-The table gives the full playing time, excluding the countdown. Memory takes up to about 42.82 seconds and can finish early. The bomb chase ends after eight unpredictable explosions. Scores never drop below zero.
+The table gives the full playing time, excluding the countdown. Memory takes up to about 42.82 seconds and can finish early. Each quiz takes up to 112 seconds and can advance once everyone answers. The bomb chase ends after eight unpredictable explosions. Scores never drop below zero.
 
 | Game | Length | Play and scoring | Trick |
 | --- | --- | --- | --- |
@@ -146,6 +146,9 @@ The table gives the full playing time, excluding the countdown. Memory takes up 
 | 龍舟爭霸 | 27 s | Race to a forming current for 5 points and a speed boost. Dodge rocks and bump boats. Steer left and right for up to 2 points at the start and after each current. | ★ splashes a nearby rival or blocks a wave. A hit cancels a boost. |
 | 操場神射手 | 30 s | Compete for two balls. Pick up, steal, release in green for 2 or at the yellow mark for 3 and chase the rebound. | Shrink the next shot's green zone for up to 4 seconds. |
 | 小食部出餐 | 30 s | Race for food and drinks in ticket order. Deliver a complete order to the green counter for 3. Tap ★ to drop a banana peel. | Add a bun to a rival's order if the ticket has fewer than five items. |
+| 爆笑中文版 | 112 s | Pick A, B or C in ten Cantonese wordplay questions. Correct answers earn 100, with speed and streak bonuses. The last question doubles its award. | None |
+| 爆笑英文版 | 112 s | Play ten English wordplay questions under the same scoring rules. Read the Cantonese explanation at reveal. | None |
+| 爆笑常識版 | 112 s | Pick the true answer in ten science and everyday knowledge questions under the same scoring rules. Read the fact and Cantonese joke at reveal. | None |
 
 Read the [playtest notes](docs/playtest.md) for the observations and limits of the scripted checks. The [rule review checklist](docs/playtest.md#reviewing-a-rule-change) maps each game to its simulation.
 
@@ -185,7 +188,7 @@ python3.13 -m venv .venv
 .venv/bin/python tests/browser_smoke.py
 ```
 
-On Linux, use `.venv/bin/python -m playwright install --with-deps chromium` if the browser's system libraries are missing. Set `CHROMIUM_PATH` to the full path of an existing compatible Chromium executable to use it instead of Playwright's download. The offline smoke check disables networking and plays all fifteen games in the source and standalone files. It checks one player with three computers, keyboard and touch controls, gamepad input, pausing, results and saved records.
+On Linux, use `.venv/bin/python -m playwright install --with-deps chromium` if the browser's system libraries are missing. Set `CHROMIUM_PATH` to the full path of an existing compatible Chromium executable to use it instead of Playwright's download. The offline smoke check disables networking and plays all eighteen games in the source and standalone files. It checks one player with three computers, keyboard and touch controls, gamepad input, pausing, results and saved records.
 
 With `npm start` running on loopback in another terminal, run the room QR check. It decodes both QR sizes, follows the invitation, and measures Web Audio samples before and after mute and recovery. The check simulates one blocked audio start and observes the actual audio graph. Hardware speaker output is outside the check.
 
@@ -205,6 +208,7 @@ For broader Chromium coverage, run these suites one at a time.
 .venv/bin/python tests/touch_play.py
 .venv/bin/python tests/shared_yard.py
 .venv/bin/python tests/playthrough.py
+.venv/bin/python tests/playthrough.py --bundle
 .venv/bin/python tests/direct_play.py
 .venv/bin/python tests/quiz_online.py http://127.0.0.1:46734/
 .venv/bin/python tests/host_visibility.py
@@ -214,6 +218,7 @@ For broader Chromium coverage, run these suites one at a time.
 .venv/bin/python tests/online_smoke.py --server
 .venv/bin/python tests/online_moves.py
 .venv/bin/python tests/online_party.py
+.venv/bin/python tests/online_party.py --server
 ```
 
 ### Optional WebKit checks
@@ -229,13 +234,13 @@ Use the same Python environment. On Linux, use `.venv/bin/python -m playwright i
 
 ### What the browser suites cover
 
-The phone checks use Chromium touch contacts, a fixed clock and multiple portrait and landscape sizes. They cover all 15 controllers, both hand preferences, a crowded beach, race labels, timed releases, defending, taps at button edges, firing while turning, cancellation, rotation and drawing at simulated 30, 60 and 120 Hz. The online touch test runs both modes with opposite hand preferences on the host and guest. It holds the guest's Ready button across another player's confirmation, counts inputs as the pointer events happen and checks for visible movement between network boards. The four-player smoke test verifies the lane painted for each guest. The moves test checks the guest's joystick angle and release on every screen.
+The phone checks use Chromium touch contacts, a fixed clock and multiple portrait and landscape sizes. They cover all 15 original controllers plus the shared quiz controls, both hand preferences, a crowded beach, race labels, timed releases, defending, taps at button edges, firing while turning, cancellation, rotation and drawing at simulated 30, 60 and 120 Hz. The online touch test runs both modes with opposite hand preferences on the host and guest. It holds the guest's Ready button across another player's confirmation, counts inputs as the pointer events happen and checks for visible movement between network boards. The four-player smoke test verifies the lane painted for each guest. The full-party test runs all 18 games in real time, and accepts `--rounds 15` for a shorter draw. The moves test checks the guest's joystick angle and release on every screen.
 
-The player comparison runs five strategies against the same seeded rounds. The playthrough uses keyboard events to score in every practice game from visible cues and checks touch controls on the beach in the offline build. Add `--bundle` to play all 15 games from that build. Set `PLAY_SHOTS` to a directory to save screenshots.
+The player comparison runs five strategies across all 18 games on the same seeded rounds. The 1,200 original balance results remain unchanged, with 240 quiz results added. The playthrough uses keyboard events in the original games and taps the visible answer cards in the quizzes. It also checks touch controls on the beach in the offline build. Add `--bundle` to play all 18 games from that build. Set `PLAY_SHOTS` to a directory to save screenshots.
 
 The direct play test opens real peer connections. It checks the default choice, manual server selection, failed offers, a browser without WebRTC, switching an existing room, data channel recovery and host migration. It counts message types and sizes without recording message bodies. Run `tests/direct_play.py --mixed` with Chromium and WebKit installed to test both engines as host. The [visibility check](tests/host_visibility.py) uses mobile viewports and simulated tab events to verify pause, lost updates, reconnect and resume. The [screen check](tests/screen_awake.py) tests real browser wake requests and simulates denial, revocation, missing support and a late grant. Both accept `--mixed`.
 
-The online smoke test opens four independent browser contexts and an extra client to check the room limit. It checks invitations, a lost connection during renewal, controls, a refresh, awards, replay and host transfer. The online moves test checks gliding, a mid-flight sweet potato, blocking, recovery, ball and tide physics, traffic light timing and all five memory sets on four devices. Run `tests/online_moves.py --memory-only` to focus on the private boards and sound, then add `--server` for server mode. Two players enter each full row before the next screen repaint. The full online party uses a landscape phone host, two touch guests and one keyboard guest. It takes about nine minutes and checks the floating controls, score totals, connection renewal and payload routing. Each online script accepts the website URL as its first argument. The smoke, moves and party tests default to direct rooms and accept `--server` to repeat them in Vercel mode.
+The online smoke test opens four independent browser contexts and an extra client to check the room limit. It checks invitations, a lost connection during renewal, controls, a refresh, awards, replay and host transfer. The online moves test checks gliding, a mid-flight sweet potato, blocking, recovery, ball and tide physics, traffic light timing and all five memory sets on four devices. Run `tests/online_moves.py --memory-only` to focus on the private boards and sound, then add `--server` for server mode. Two players enter each full row before the next screen repaint. The full online party uses a landscape phone host, two touch guests and one keyboard guest. Allow around eleven minutes per mode for 18 rounds. The test checks the floating controls, quiz reveals, score totals, connection renewal and payload routing. [Full 18-game playtest results](docs/playtest.md#full-18-game-party-results) Each online script accepts the website URL as its first argument. The smoke, moves and party tests default to direct rooms and accept `--server` to repeat them in Vercel mode.
 
 ### Updating the browser pins
 

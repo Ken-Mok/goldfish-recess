@@ -7,9 +7,6 @@ test('the facts practice runs ten sealed questions with the shared clock and a s
   const make=seed=>Game.create('quizFacts',{humans:4,seed});
   const s=make(52), replay=make(71);
   assert.equal(s.game.title,'爆笑常識版');
-  assert.deepEqual(Game.practiceCatalog.slice(-3).map(g=>g.id),['quizZh','quizEn','quizFacts']);
-  assert.equal(Game.catalog.length,15);
-  assert.ok(!Game.playlist(15,52).includes('quizFacts'));
   const {bank}=require('../src/quiz-facts.js');
   const answers=new Map(bank.map(([id,,options,key])=>[id,options[key]]));
   const ids=[];
