@@ -42,6 +42,21 @@ The host and each guest may learn [each other's IP address](https://developer.mo
 
 When a guest drops out during play in either mode, the game releases the joystick and buttons immediately. It waits 1.5 seconds before a computer takes over. A short reload therefore keeps the next move in the player's hands. Reload the original tab within 45 seconds to reclaim a reserved seat. The invitation contains only the room code. The rejoin key stays in tab storage. **離開房間** gives up your seat immediately. If the host leaves, another player becomes host. A direct game can keep running through a brief signaling interruption. Losing or reloading the host tab restarts just the unfinished round. In a server game, play continues.
 
+### Multiplayer data use
+
+On 20 December 2026, two test parties of four browser players each ran all 15 games with brief scripted inputs.
+
+| Session | Time to last round result | WebSocket bytes, sent + received | WebRTC bytes, each send counted once |
+| --- | --- | ---: | ---: |
+| Public site, WebRTC 直連 | 8 min 41 s | 209,108 | 64,051,528 |
+| Local server, server mode | 8 min 44 s | 85,879,836 | 0 |
+
+In direct play, the WebRTC total includes board updates from the host and controls from the guests. The separate WebSocket total covers connection signalling and room messages. In server mode, WebSocket traffic includes both gameplay and room messages.
+
+These historical totals add up the message contents across all four browsers. They exclude page downloads, protocol overhead and retransmissions. Later game versions and different play patterns can change the totals. A phone's data meter tracks one device, and hosting bills use the provider's own usage figures. [Original playtest results](docs/playtest.md#four-player-session-results)
+
+In a full direct room, the host sends a board update to each of three guests. Each guest mainly sends their own controls and receives one stream of updates, so the host usually uploads more. The separate local tests at `fe446a4` measured traffic by seat in both modes. [Per-device playtest results](docs/playtest.md#four-device-sample-before-the-quiz-additions) · [Per-game CSV](docs/traffic-15.csv)
+
 ## Solo and offline play
 
 Choose **一個人玩** and pick your classmate and computer difficulty. Start a party of 3, 5, 9 or 15 rounds, or use **自由練習** to choose and replay one mini-game. Both options work offline. You can also [build a self-contained offline file](#build-and-verify).
