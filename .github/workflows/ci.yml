@@ -1,8 +1,9 @@
-name: One-time WebKit and Chromium rehearsal
+name: CI
 
 on:
+  pull_request:
   push:
-    branches: ['ci/rehearsal-2-20261220']
+    branches: [main, 'ci/rehearsal-*']
 
 permissions:
   contents: read
@@ -29,106 +30,3 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - name: Play the source and bundled game offline
         run: python tests/browser_smoke.py
-      - name: Prepare a local-only room QR runner
-        run: |
-          set -euo pipefail
-          cat > "$RUNNER_TEMP/recess-qr-check.py" <<'PY'
-          import os
-          from pathlib import Path
-          import socket
-          import subprocess
-          import sys
-          import time
-          from urllib.error import URLError
-          from urllib.request import urlopen
-
-          from playwright.sync_api import Browser, sync_playwright
-          from room_qr import exercise, sound_controls
-
-          engine = sys.argv[1]
-          assert engine in ("chromium", "webkit")
-          with socket.socket() as reservation:
-              reservation.bind(("127.0.0.1", 0))
-              port = reservation.getsockname()[1]
-          url = f"http://127.0.0.1:{port}/"
-
-          original_page = Browser.new_page
-
-          def local_page(self, **options):
-              page = original_page(self, **options)
-              page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(url) else route.abort())
-              page.add_init_script("""{
-                  const RTC = RTCPeerConnection;
-                  window.RTCPeerConnection = class extends RTC {
-                      constructor(config) {super({...config, iceServers: []});}
-                  };
-              }""")
-              return page
-
-          Browser.new_page = local_page
-          env = {**os.environ, "HOST": "127.0.0.1", "PORT": str(port)}
-          server = subprocess.Popen(["node", str(Path("server/main.js"))], env=env)
-          try:
-              for _ in range(40):
-                  if server.poll() is not None:
-                      raise RuntimeError("Local room server exited before becoming ready")
-                  try:
-                      with urlopen(url + "health", timeout=1) as response:
-                          if response.status == 200:
-                              break
-                  except (URLError, TimeoutError):
-                      pass
-                  time.sleep(.25)
-              else:
-                  raise RuntimeError("Local room server did not become ready")
-              with sync_playwright() as playwright:
-                  options = {}
-                  if engine == "chromium":
-                      options = {
-                          "args": ["--autoplay-policy=user-gesture-required",
-                                   "--disable-features=WebRtcHideLocalIpsWithMdns"],
-                          "executable_path": os.getenv("CHROMIUM_PATH"),
-                      }
-                  browser = getattr(playwright, engine).launch(**options)
-                  try:
-                      print(f"{engine} {browser.version} against a loopback room", flush=True)
-                      sound_controls(browser, url)
-                      exercise(browser, url)
-                  finally:
-                      browser.close()
-          finally:
-              if server.poll() is None:
-                  server.terminate()
-                  try:
-                      server.wait(timeout=5)
-                  except subprocess.TimeoutExpired:
-                      server.kill()
-                      server.wait()
-          PY
-      - name: Check Chromium room QR and audio on loopback
-        env:
-          PYTHONPATH: tests
-        run: python "$RUNNER_TEMP/recess-qr-check.py" chromium
-      - name: Install WebKit for the rehearsal
-        run: python -m playwright install --with-deps webkit
-      - name: Check WebKit phone instructions for issue 14
-        env:
-          PYTHONPATH: tests
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          from playwright.sync_api import sync_playwright
-          from touch_play import phone_instructions
-
-          with sync_playwright() as playwright:
-              browser = playwright.webkit.launch()
-              try:
-                  print(f"WebKit {browser.version}", flush=True)
-                  phone_instructions(browser)
-              finally:
-                  browser.close()
-          PY
-      - name: Check WebKit room QR and audio on loopback
-        env:
-          PYTHONPATH: tests
-        run: python "$RUNNER_TEMP/recess-qr-check.py" webkit
