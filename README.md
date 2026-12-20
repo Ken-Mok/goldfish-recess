@@ -104,6 +104,8 @@ Read the [playtest notes](docs/playtest.md) for the observations and limits of t
 
 ## Build and verify
 
+The [Game checks](.github/workflows/ci.yml) job runs on pull requests and pushes to `main` or a temporary `ci/rehearsal-*` branch. It runs the Node tests, builds the game and plays both `index.html` and the standalone file offline in Chromium. Run browser suites one at a time.
+
 Use Node.js 22 or later for the build, local server and tests. If you already downloaded the ZIP, run the commands from the extracted folder starting at `npm ci`.
 
 ```sh
