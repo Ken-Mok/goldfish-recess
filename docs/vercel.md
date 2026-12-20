@@ -43,6 +43,8 @@ Each worker also has a default limit of 48 rooms across both modes. The limit co
 
 ## Release from a checkout
 
+Before a production deployment or promotion, review the [exact-commit release gate](release-gate.md#approve-the-exact-production-revision) and obtain maintainer approval.
+
 For checkpoint or relay changes, follow the [regional cache release checklist](room-checkpoints.md#release-checklist) before deploying.
 
 Run the checks in the [README](../README.md) and inspect the source files selected for upload. A deployment uses the package manifest and lockfile, `vercel.json`, `index.html`, `tools/build.mjs`, `tools/sizes.mjs` and the `api`, `server`, `assets` and `src` directories. The local issue tracker, tests, personal credentials and generated files stay outside the upload.
@@ -78,4 +80,4 @@ After verification passes, move the shipped changes from [Unreleased](../CHANGEL
 
 The party test prints aggregate game message sizes. WebSocket payloads include both directions on all four devices. The direct total counts each data channel send once. These numbers exclude page loads, protocol overhead, function duration and internal cache activity. Consult the project usage dashboard for actual metered usage.
 
-For a failed release, promote the previous verified deployment in the same project's Deployments view and repeat the short match. Existing sockets can remain on their previous version until reconnected. Follow the [checkpoint rollback checklist](room-checkpoints.md#release-checklist) to choose the safe namespace and account for existing rooms.
+For a failed release, follow the [release rollback procedure](release-gate.md#recovery-and-rollback) before promoting a previous deployment in the same project's Deployments view. After the approved rollback, repeat the short match. Existing sockets can remain on their previous version until reconnected.
