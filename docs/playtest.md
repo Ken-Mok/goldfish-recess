@@ -48,9 +48,20 @@ Use the simulation as the source of truth. [The catalogue](../src/game.js) suppl
 
 ## Seeded playthrough results
 
-Across 1,200 rounds with Normal opponents, following visible cues earned a higher average score in each game than each of the four simple strategies (idle, hold, repeated taps and cycling buttons). This check catches games where staying still or holding a button pays better than moving to a target.
+The [checked-in baseline](../tests/player-baseline.json) covers 1,200 rounds. Each game and strategy uses seeds 1 through 16 in order with seat 1 against three Normal classmates. The strategies are visible cues (`cues`), no input (`idle`), holding action (`hold`), tapping action (`tap`) and cycling left, right and action (`cycle`). The driver updates its decisions every six ticks.
 
-The cue-driven player finished first or tied for first in 8 of 16 bomb chases, 10 of 16 snack contests and 12 of 16 boat races. These games retained uncertainty even with precise controls. These figures describe the script only. In particular, a good script for shooting baskets does little to measure how easy the timing meter feels to someone using two thumbs.
+The cue-following strategy led all 15 games by mean score. Its 217 first places include four ties, one each in flight, bombs, dragon boats and orders. It came first eight times in bombs, ten in snack catching and twelve in dragon boats. No simpler strategy placed first. Idle still averaged 4.75 points in bombs, where surviving a blast pays without input, and earned points in hurdles, snacks and beach shells. Repeated action taps averaged 21.1875 in hurdles. These outcomes are expected here. Scoring without steering can be part of a game's rules. The samples describe scripted decisions against computer opponents. They cannot judge human difficulty or how the basketball timing meter feels on a phone.
+
+```sh
+node tests/player.js 16
+node tests/player.js 16 --json
+node tools/compare-balance.js
+node tools/compare-balance.js --strict
+```
+
+The original table rounds point averages to one decimal. JSON keeps exact point totals, arithmetic means without display rounding, and first-place counts including ties. Each `rounds` entry is `[score, leaders]` in seed order. A zero in `leaders` means the scripted seat finished below first. A one means sole first, and a larger value counts the seats sharing first. The exact seeds for changed rows appear in the comparison even when opposite changes cancel in the totals.
+
+The **Compare seeded player scores** step in **Game checks** publishes the comparison in the run summary. It reports changed scores and placements and calls out gains by simpler strategies. Invalid or incomplete data fails the check. Changes in valid results are advisory in ordinary CI. Review the changed seeds and each game's intended rules before updating the baseline. Use `--strict` when an experiment calls for an exact match. It fails on any changed sample. To refresh the baseline after a reviewed rules, strategy or catalogue change, run `node tests/player.js 16 --json > tests/player-baseline.json` and review the diff for every changed row. The optional baseline path lets the comparison use a separate reviewed copy during an experiment. [Game checks workflow](../.github/workflows/ci.yml)
 
 ## Four-player session results
 

@@ -144,15 +144,25 @@ function playerPolicy(Game) {
     return {held,pressed};
   };
 }
+const strategies=['cues','idle','hold','tap','cycle'];
+
+function summarize(rounds) {
+  let totalScore=0,firstPlaces=0,tiedFirstPlaces=0;
+  for(const [score,leaders] of rounds) {
+    totalScore+=score;
+    if(leaders) firstPlaces++;
+    if(leaders>1) tiedFirstPlaces++;
+  }
+  return {totalScore,meanScore:totalScore/rounds.length,firstPlaces,tiedFirstPlaces};
+}
+
 // Compare the same seeds without a browser for a quick balance check.
 // Holding the primary key and rapidly tapping it are separate behaviours.
 function review(Game,trials) {
-  const styles=['cues','idle','hold','tap','cycle'];
   const rows=[];
   for(const game of Game.catalog) {
-    const result={game:game.id};
-    for(const style of styles) {
-      let total=0,tops=0;
+    for(const strategy of strategies) {
+      const rounds=[];
       for(let seed=1;seed<=trials;seed++) {
         const s=Game.create(game.id,{humans:1,difficulty:1,seed});
         const decide=playerPolicy(Game);
@@ -160,35 +170,49 @@ function review(Game,trials) {
         while(!s.done) {
           let pressed=0;
           if(s.tick%6===0) {
-            if(style==='cues') {
+            if(strategy==='cues') {
               const previous=held;
               ({held,pressed}=decide(s));
               pressed|=held&~previous&s.game.steer;
             }
-            if(style==='hold') {
+            if(strategy==='hold') {
               held=Game.ACTION;pressed=s.tick===0?Game.ACTION:0;
             }
-            if(style==='tap') pressed=Game.ACTION;
-            if(style==='cycle') pressed=[Game.LEFT,Game.RIGHT,Game.ACTION][(s.tick/6)%3];
+            if(strategy==='tap') pressed=Game.ACTION;
+            if(strategy==='cycle') pressed=[Game.LEFT,Game.RIGHT,Game.ACTION][(s.tick/6)%3];
           }
           Game.step(s,[{held:held|pressed,pressed}]);
         }
-        const score=s.players[0].score;
-        total+=score;
-        if(s.players.every(q=>q.score<=score)) tops++;
+        const scores=s.players.map(p=>p.score),score=scores[0];
+        const leaders=score===Math.max(...scores)?scores.filter(n=>n===score).length:0;
+        rounds.push([score,leaders]);
       }
-      result[style]=(total/trials).toFixed(1)+' ('+tops+'/'+trials+')';
+      rows.push({game:game.id,strategy,...summarize(rounds),rounds});
     }
-    rows.push(result);
   }
-  return rows;
+  return {seedRange:{from:1,to:trials,step:1},rows};
 }
+
 if(typeof module!=='undefined' && module.exports) {
-  module.exports=playerPolicy;
+  module.exports=Object.assign(playerPolicy,{review,strategies,summarize});
   if(require.main===module) {
-    const trials=Number(process.argv[2]||16);
-    if(!Number.isInteger(trials) || trials<1) throw new Error('Choose a positive number of trials');
-    console.log('Mean points and first places, including ties');
-    console.table(review(require('../src/game.js'),trials));
+    const [count,format,...extra]=process.argv.slice(2);
+    const trials=Number(count??16);
+    if(!Number.isSafeInteger(trials) || trials<1 || extra.length || (format && format!=='--json'))
+      throw new Error('Usage: node tests/player.js [positive trial count] [--json]');
+    const Game=require('../src/game.js');
+    const {seedRange,rows}=review(Game,trials);
+    if(format==='--json') {
+      // Keep one complete strategy per line when reviewing baseline changes.
+      console.log('{\n  "seedRange": '+JSON.stringify(seedRange)+',\n  "rows": [\n    '+
+        rows.map(row=>JSON.stringify(row)).join(',\n    ')+'\n  ]\n}');
+    } else {
+      const table=Game.catalog.map(({id})=>({game:id}));
+      rows.forEach(({strategy,meanScore,firstPlaces},i)=>{
+        table[Math.floor(i/strategies.length)][strategy]=meanScore.toFixed(1)+' ('+firstPlaces+'/'+trials+')';
+      });
+      console.log('Mean points and first places, including ties');
+      console.table(table);
+    }
   }
 }
