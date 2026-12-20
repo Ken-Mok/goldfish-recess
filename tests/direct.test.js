@@ -2,6 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {Lobby,Room}=require('../server/rooms.js');
+const {offer,settle,peerInfo,iceSignal,peerBoundary}=require('./peer-boundary.js');
 
 function participant(lobby) {
   return {
@@ -41,7 +42,6 @@ test('room creation selects a transport for the whole group, including later arr
   assert.equal(stranger.last.code,'settings');
 });
 
-const offer={type:'signal',kind:'offer',id:'bac01234',sdp:'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n'};
 function address(to) {return {to:to.seat,peer:to.state.peers[to.seat]};}
 
 test('signaling goes only between the host and the addressed current peer',()=>{
@@ -108,39 +108,6 @@ test('a direct party needs confirmed channels and only its host can move it to V
   assert.equal(c.state.stage,'countdown');
   assert.equal(c.state.round.players.length,4);
 });
-
-function peerBoundary(t,seat,hooks={}) {
-  const {readFileSync}=require('node:fs'),{runInNewContext}=require('node:vm');
-  const peers=[],sent=[],received=[],timers=new Set();
-  let serial=0;
-  class FakePeer {
-    constructor() {
-      this.remote=Promise.withResolvers();
-      this.candidates=[];this.local=[];this.descriptions=[];
-      this.channel={label:'goldfish-v1',readyState:'connecting',send() {},close() {this.onclose?.();}};
-      peers.push(this);
-    }
-    createDataChannel() {return this.channel;}
-    createOffer() {return hooks.offer?.(this)??Promise.resolve({type:'offer',sdp:offer.sdp});}
-    createAnswer() {return hooks.answer?.(this)??Promise.resolve({type:'answer',sdp:offer.sdp});}
-    setLocalDescription(description) {this.local.push(description.type);return Promise.resolve();}
-    setRemoteDescription(description) {this.descriptions.push(description.type);return this.remote.promise;}
-    addIceCandidate({candidate}) {this.candidates.push(candidate);return hooks.add?.(this)??Promise.resolve();}
-    close() {this.closed=true;}
-  }
-  const Links=runInNewContext(readFileSync(require.resolve('../src/peers.js'),'utf8')+'\nPeerLinks.Links',{
-    RTCPeerConnection:FakePeer,crypto:{getRandomValues:bytes=>bytes.fill(++serial)},
-    setTimeout(fn) {timers.add(fn);return fn;},
-    clearTimeout(fn) {timers.delete(fn);}
-  });
-  const links=new Links(seat,m=>sent.push(structuredClone(m)),(from,m)=>received.push([from,m.type]));
-  t.after(()=>links.close());
-  return {links,peers,sent,received,timers};
-}
-
-const settle=()=>new Promise(setImmediate);
-const peerInfo=(host=0)=>({host,peers:[1,2],links:['ready','pending']});
-const iceSignal=(from,peer,id,n)=>({from,peer,id,kind:'ice',candidate:'candidate:fixture-'+n});
 
 test('pending ICE accepts 31 or 32 candidates and fails the current attempt at 33 on either seat',async t=>{
   for(const seat of [0,1]) for(const count of [31,32,33]) {
