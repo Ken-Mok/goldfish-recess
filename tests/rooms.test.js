@@ -159,7 +159,10 @@ test('a past memory checkpoint retains earned points without grading partially s
   const a=r.players[0],key=r.sequence[0];
   a.score=4;a.answers=[key];a.good=.3;
   r.fx=[{value:1,seat:0}];
-  const s=Room.restore(old,100).round;
+  const migrated=Room.restore(old,100).snapshot();
+  const reloaded=Room.restore(migrated,100);
+  assert.deepEqual(reloaded.snapshot().round,migrated.round);
+  const s=reloaded.round;
   assert.equal(s.players[0].score,3);
   assert.equal(s.players[0].good,0);
   assert.deepEqual(s.fx,[]);
@@ -838,6 +841,115 @@ test('remote sticks preserve angle, tap and release on the assigned seat and rej
   const final=p.x;
   advance(1500);tick(2);
   assert.equal(p.x,final);
+});
+
+// Project only the legacy fields described by the migration at the first
+// published commit. All room, player and rejoin values are synthetic.
+function laneCheckpoint(round) {
+  return {
+    code:'LEGACY',stage:'play',host:1,run:2,turn:1,games:['buns',round.id,'lights'],
+    stars:[4,2,3,1],
+    slots:[null,{token:'fixture-seat-one'.padEnd(32,'-')},{token:'fixture-seat-two'.padEnd(32,'-')},null],
+    round:{humans:4,difficulty:0,rng:321,botRng:118,signals:[],fx:[],objects:[],
+      players:[3,5,7,11].map((score,i)=>({i,score,cpu:i===0||i===3,x:48+i*96})),...round}
+  };
+}
+
+function resumeCheckpoint(room,savedAt) {
+  let now=savedAt;
+  const lobby=new Lobby({now:()=>now});
+  lobby.rooms.set(room.code,room);
+  const players=room.slots.map((slot,i)=>{
+    if(!slot) return null;
+    const client=peer();
+    lobby.message(client,{type:'resume',code:room.code,token:slot.token});
+    assert.equal(client.welcome?.seat,i);
+    return client;
+  });
+  return {
+    players,
+    time:()=>now,
+    tick(n) {for(let i=0;i<n;i++) {now+=1000/Game.FPS;lobby.step();}},
+    input(i,held) {lobby.message(players[i],{type:'input',run:room.run,held,pressed:held});}
+  };
+}
+
+test('a reconstructed fixed-fuse lane room keeps its holder and resumes a new pass through a second checkpoint',()=>{
+  const savedAt=10_000;
+  const old=laneCheckpoint({id:'parcel',tick:180,time:3,remaining:25,index:2,
+    owner:1,previous:0,arrival:3.2,fuse:5.5});
+  const room=Room.restore(old,savedAt),s=room.round;
+  const first=resumeCheckpoint(room,savedAt);
+  assert.equal(room.host,1);
+  assert.deepEqual(first.players[2].last.members,['cpu','here','here','cpu']);
+  assert.deepEqual(first.players[2].last.stars,[4,2,3,1]);
+  assert.deepEqual(first.players[2].last.round.players.map(p=>p.score),[3,5,7,11]);
+  assert.deepEqual(s.players.map(p=>p.cpu),[true,false,false,true]);
+  assert.equal(s.fieldVersion,1);
+  assert.equal(s.tick,180);
+  assert.equal(s.time,3);
+  assert.equal(s.remaining,null);
+  assert.equal(s.phaseTick,180);
+  assert.equal(s.index,2);
+  assert.equal(s.owner,1);
+  assert.equal(s.recipient,-1);
+  assert.equal(s.flight,0);
+  assert.ok(['previous','arrival','fuse'].every(field=>!Object.hasOwn(s,field)));
+
+  first.input(1,Game.RIGHT|Game.UP|Game.ACTION);
+  first.tick(23);
+  assert.equal(first.players[2].frame.owner,1);
+  assert.equal(first.players[2].frame.recipient,2);
+  assert.ok(s.flight>0 && s.flight<s.game.throwTicks);
+
+  const next=room.snapshot(),restored=Room.restore(next,first.time());
+  assert.deepEqual(restored.snapshot().round,next.round);
+  const second=resumeCheckpoint(restored,first.time());
+  assert.equal(second.players[2].last.round.recipient,2);
+  assert.equal(second.players[2].last.round.flight,s.flight);
+  second.tick(s.game.throwTicks-s.flight+1);
+  const board=second.players[2].frame;
+  assert.equal(board.tick,222);
+  assert.equal(board.owner,2);
+  assert.equal(board.recipient,-1);
+  assert.deepEqual(board.players.map(p=>p.score),[3,6,7,11]);
+});
+
+test('a reconstructed fishing lane room resumes its clock and a new catch through a second checkpoint',()=>{
+  const savedAt=10_000;
+  const old=laneCheckpoint({id:'fishing',tick:408,time:6.8,remaining:27.2,phase:'bite',
+    objects:[{x:106,gold:false}]});
+  const room=Room.restore(old,savedAt),s=room.round;
+  const first=resumeCheckpoint(room,savedAt);
+  assert.deepEqual(first.players[2].last.round.players.map(p=>p.score),[3,5,7,11]);
+  assert.equal(s.fieldVersion,1);
+  assert.equal(s.tick,408);
+  assert.equal(s.time,6.8);
+  assert.equal(s.remaining,27.2);
+  assert.equal(s.phase,'wait');
+  assert.equal(s.index,2);
+  assert.equal(s.next,612);
+  assert.ok(s.biteAt>s.tick && s.biteAt<s.next);
+  assert.ok(s.objects.every(fish=>Number.isFinite(fish.y)));
+
+  first.input(2,Game.ACTION);
+  first.tick(2);
+  const cast=first.players[2].frame.players[2].cast;
+  assert.ok(cast>=0 && s.objects[cast].gold);
+  first.tick(s.biteAt-s.tick);
+
+  const next=room.snapshot(),restored=Room.restore(next,first.time());
+  assert.deepEqual(restored.snapshot().round,next.round);
+  const second=resumeCheckpoint(restored,first.time());
+  assert.equal(second.players[2].last.round.phase,'bite');
+  assert.equal(second.players[2].last.round.players[2].cast,cast);
+  second.input(2,Game.ACTION);
+  second.tick(2);
+  const board=second.players[2].frame;
+  assert.equal(board.players[2].cast,-1);
+  assert.equal(board.players[2].reel,1);
+  assert.deepEqual(board.players.map(p=>p.score),[3,5,11,11]);
+  assert.equal(board.objects[cast].caught,true);
 });
 
 test('a former lane checkpoint rebuilds the shared field without losing the clock, points or bomb holder',()=>{
