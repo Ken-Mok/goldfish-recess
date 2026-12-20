@@ -153,18 +153,32 @@ Open [the local game](http://127.0.0.1:46734/) while the server runs. The server
 
 The **1,000,000-byte limit** applies only to the standalone HTML. At `3be320d` it used 938,602 raw bytes, leaving 61,398 bytes for growth. If it exceeds the limit, the build [reports the excess](tools/sizes.mjs) and fails. The log and GitHub Actions summary also show raw bytes and estimates for gzip level 9 and Brotli quality 6 per hosted file.
 
-Run browser checks in another terminal. Set `CHROMIUM_PATH` if using an existing Chromium binary.
+### Chromium browser checks
+
+Use CPython 3.13 or 3.14 for the browser tools. Game checks uses 3.13. Create a fresh virtual environment with either version and install the pinned dependencies. The file includes Pillow for QR images, greenlet for Playwright and Colorama for qrcode on Windows. [Browser requirements](requirements-browser.txt)
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install playwright "qrcode[pil]" zxing-cpp
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements-browser.txt
+.venv/bin/python -m pip check
 .venv/bin/python -m playwright install chromium
 .venv/bin/python tests/browser_smoke.py
+```
+
+On Linux, use `.venv/bin/python -m playwright install --with-deps chromium` if the browser's system libraries are missing. Set `CHROMIUM_PATH` to the full path of an existing compatible Chromium executable to use it instead of Playwright's download. The offline smoke check disables networking and plays all fifteen games in the source and standalone files. It checks one player with three computers, keyboard and touch controls, gamepad input, pausing, results and saved records.
+
+With `npm start` running on loopback in another terminal, run the room QR check. It decodes both QR sizes, follows the invitation, and measures Web Audio samples before and after mute and recovery. The check simulates one blocked audio start and observes the actual audio graph. Hardware speaker output is outside the check.
+
+```sh
+.venv/bin/python tests/room_qr.py http://127.0.0.1:46734/
+```
+
+For broader Chromium coverage, run these suites one at a time.
+
+```sh
 .venv/bin/python tests/touch_play.py
 .venv/bin/python tests/shared_yard.py
-.venv/bin/python tests/shared_yard.py --webkit
 .venv/bin/python tests/playthrough.py
-.venv/bin/python tests/room_qr.py
 .venv/bin/python tests/direct_play.py
 .venv/bin/python tests/host_visibility.py
 .venv/bin/python tests/screen_awake.py
@@ -175,15 +189,30 @@ python3 -m venv .venv
 .venv/bin/python tests/online_party.py
 ```
 
-The offline check disables networking. It checks one player and three computers in all fifteen games, keyboard and touch controls, the first connected gamepad, pausing, results and saved records. The room QR check decodes screenshots of both sizes, opens the exact invitation and measures Web Audio samples before and after mute and recovery. It cannot check the hardware speakers. For a second browser engine, run `.venv/bin/python -m playwright install webkit` followed by `.venv/bin/python tests/room_qr.py --webkit`. Set `WEBKIT_PATH` to use an existing Playwright WebKit binary.
+### Optional WebKit checks
+
+Use the same Python environment. On Linux, use `.venv/bin/python -m playwright install --with-deps webkit` when WebKit's system libraries are missing. Set `WEBKIT_PATH` to the full path of an existing compatible Playwright WebKit executable to use that installation.
+
+```sh
+.venv/bin/python -m playwright install webkit
+.venv/bin/python tests/shared_yard.py --webkit
+.venv/bin/python tests/playthrough.py --webkit
+.venv/bin/python tests/room_qr.py http://127.0.0.1:46734/ --webkit
+```
+
+### What the browser suites cover
 
 The phone checks use Chromium touch contacts, a fixed clock and multiple portrait and landscape sizes. They cover all 15 controllers, both hand preferences, a crowded beach, race labels, timed releases, defending, taps at button edges, firing while turning, cancellation, rotation and drawing at simulated 30, 60 and 120 Hz. The online touch test runs both modes with opposite hand preferences on the host and guest. It holds the guest's Ready button across another player's confirmation, counts inputs as the pointer events happen and checks for visible movement between network boards. The four-player smoke test verifies the lane painted for each guest. The moves test checks the guest's joystick angle and release on every screen.
 
-The player comparison runs five strategies against the same seeded rounds. The playthrough uses keyboard events to score in every practice game from visible cues and checks touch controls on the beach in the offline build. Set `PLAY_SHOTS` to a directory to save screenshots. Run `.venv/bin/python tests/playthrough.py --webkit` to repeat these checks with WebKit.
+The player comparison runs five strategies against the same seeded rounds. The playthrough uses keyboard events to score in every practice game from visible cues and checks touch controls on the beach in the offline build. Set `PLAY_SHOTS` to a directory to save screenshots.
 
 The direct play test opens real peer connections. It checks the default choice, manual server selection, failed offers, a browser without WebRTC, switching an existing room, data channel recovery and host migration. It counts message types and sizes without recording message bodies. Run `tests/direct_play.py --mixed` with Chromium and WebKit installed to test both engines as host. The [visibility check](tests/host_visibility.py) uses mobile viewports and simulated tab events to verify pause, lost updates, reconnect and resume. The [screen check](tests/screen_awake.py) tests real browser wake requests and simulates denial, revocation, missing support and a late grant. Both accept `--mixed`.
 
 The online smoke test opens four independent browser contexts and an extra client to check the room limit. It checks invitations, a lost connection during renewal, controls, a refresh, awards, replay and host transfer. The online moves test checks gliding, a mid-flight sweet potato, blocking, recovery, ball and tide physics, traffic light timing and all five memory sets on four devices. Run `tests/online_moves.py --memory-only` to focus on the private boards and sound, then add `--server` for server mode. Two players enter each full row before the next screen repaint. The full online party uses a landscape phone host, two touch guests and one keyboard guest. It takes about nine minutes and checks the floating controls, score totals, connection renewal and payload routing. Each online script accepts the website URL as its first argument. The smoke, moves and party tests default to direct rooms and accept `--server` to repeat them in Vercel mode.
+
+### Updating the browser pins
+
+Update the exact versions in the requirements file together with any changed transitive dependencies or platform markers. Recreate a virtual environment on each supported Python minor version, run `python -m pip check`, and import the scripts in `tests/` and `tools/share_qr.py`. After a Playwright update, reinstall the browsers for that version and rerun the offline smoke and local QR checks.
 
 ## Share the title screen
 
