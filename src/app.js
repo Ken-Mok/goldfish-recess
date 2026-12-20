@@ -183,7 +183,7 @@
   function gameTiles(pick) {
     return '<div class="games-grid">'+practiceCatalog.map(g=>{
       const el=pick?'button':'div';
-      return '<'+el+' class="tile" data-id="'+g.id+'" '+(pick?'type="button" data-act="choose"':'')+'>'+
+      return '<'+el+' class="tile" data-id="'+g.id+'" '+(g.theme?'data-theme="'+g.theme+'" ':'')+(pick?'type="button" data-act="choose"':'')+'>'+
         icon(g.icon)+'<span>'+g.title+'</span>'+(!pick?'<small>'+(book.scores[g.id]===undefined?'未有紀錄':book.scores[g.id]+' 分')+'</small>':'')+'</'+el+'>';
     }).join('')+'</div>';
   }
@@ -303,7 +303,7 @@
       '<div class="timer"><span>時間</span><strong id="time">'+Math.ceil(g.seconds)+'</strong></div>';
     const players=round.players.map((p,i)=>'<div class="score seat-'+i+(mySeat()===i?' mine':'')+'">'+avatar(i)+
       '<div><span id="tag-'+i+'">'+scoreTag(p)+'</span><strong id="score-'+i+'">0</strong></div></div>').join('');
-    match.innerHTML='<div class="console'+(g.quiz?' quiz-console':overlay?' touch-console personal':'')+'">'+
+    match.innerHTML='<div class="console'+(g.quiz?' quiz-console':overlay?' touch-console personal':'')+'"'+(g.theme?' data-theme="'+g.theme+'"':'')+'>'+
       '<div class="match-tools"><div class="caption">'+icon(g.icon)+'<h2>'+g.title+'</h2><span>'+(isPractice?'練習':(turn+1)+' / '+(net?net.room.total:series.length))+'</span></div>'+
       '<div class="utilities"><button type="button" id="game-sound" class="utility" data-act="sound" aria-label="靜音"></button>'+
       '<button type="button" class="utility" id="pause" data-act="pause" aria-label="'+(net?'離開房間':'暫停')+'">'+icon(net?'back':'pause')+'</button></div></div>'+

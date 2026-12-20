@@ -53,20 +53,15 @@ def check_layout(page):
 
 
 def check_fonts(page):
-    """Chromium reports the actual glyph fonts for the pilot strings."""
+    """Chromium reports the actual glyph fonts across the entire bank."""
+    batches = page.evaluate("""() => {
+        const rows=cantoneseQuiz.bank.map(([,clue,options,,reveal])=>[clue,...options,reveal].join(' '));
+        return Array.from({length:Math.ceil(rows.length/3)},(_,i)=>rows.slice(i*3,i*3+3).join(' '));
+    }""")
     article = page.evaluate_handle("""() => {
-        const s = Recess.create('quizZh', {humans:4,seed:52});
-        const samples=[];
-        while(!s.done){
-            const q=Recess.quizView(s);
-            if(q.phase==='answer' && q.left===480) samples.push(q.prompt,...q.options);
-            if(q.phase==='reveal' && q.left===192) samples.push(q.reveal.punchline);
-            Recess.step(s);
-        }
         const p=document.createElement('p');
         p.id='font-proof';
-        p.style.cssText='position:fixed;inset:0 auto auto 0;font:18px Recess;opacity:.01;pointer-events:none';
-        p.textContent=samples.join(' ');
+        p.style.cssText='position:fixed;left:4px;top:4px;width:280px;z-index:9999;font:14px/1.3 Recess;opacity:.08;pointer-events:none';
         document.body.append(p);
         return p;
     }""")
@@ -76,9 +71,12 @@ def check_fonts(page):
         cdp.send("CSS.enable")
         root = cdp.send("DOM.getDocument")["root"]["nodeId"]
         node_id = cdp.send("DOM.querySelector", {"nodeId": root, "selector": "#font-proof"})["nodeId"]
-        fonts = cdp.send("CSS.getPlatformFontsForNode", {"nodeId": node_id})["fonts"]
-        assert fonts and all(f["isCustomFont"] for f in fonts if f["glyphCount"]), fonts
-        print("All pilot prompts, choices and punchlines used the local font.", flush=True)
+        for text in batches:
+            assert article.evaluate("(el,text)=>{el.textContent=text;return el.offsetHeight}", text)>0
+            fonts = cdp.send("CSS.getPlatformFontsForNode", {"nodeId": node_id})["fonts"]
+            used = [f for f in fonts if f["glyphCount"]]
+            assert used and all(f["isCustomFont"] for f in used), (text, fonts)
+        print("All 100 prompts, choices and punchlines used the local font.", flush=True)
     finally:
         article.evaluate("el=>el.remove()")
 
@@ -106,10 +104,60 @@ def enter(page, left_hand):
     }""", SEED)
 
 
+def replay(page, touch):
+    # The test answer sheet is independent of the runtime reveal. Select
+    # a displayed card by its text and verify the actual reveal and result.
+    answer_key = page.evaluate("""Object.fromEntries(cantoneseQuiz.bank.map(
+        ([,prompt,options,key])=>[prompt,options[key]]))""")
+    page.evaluate("Math.random=()=>71/4294967296")
+    click(page, "launch")
+    assert page.locator("#score-0").inner_text() == "0"
+    page.evaluate("advance(2310)")
+    prompts = []
+    for turn in range(10):
+        prompt = page.locator(".quiz-question").inner_text()
+        assert prompt not in prompts, (turn, prompt, prompts)
+        prompts.append(prompt)
+        assert page.locator(".quiz-number").inner_text().startswith(f"第 {turn+1} / 10")
+        assert page.locator("[data-reaction], .quiz-card.correct").count() == 0
+        options = page.locator(".quiz-card span").all_inner_texts()
+        choice = options.index(answer_key[prompt])
+        if touch:
+            page.locator(".quiz-pad "+CHOICES[choice]).tap()
+        else:
+            page.keyboard.press(["ArrowLeft", "Space", "ArrowRight"][choice])
+        page.evaluate("advance(17)")
+        local = page.locator(".quiz-seats div").first
+        assert local.locator("span").inner_text() == "已揀"
+        assert page.locator("[data-reaction], .quiz-card.correct").count() == 0
+        for _ in range(44):
+            if page.evaluate("advance(200);!!document.querySelector('.quiz-board[data-phase=reveal]')"):
+                break
+        assert page.locator(".quiz-card.correct span").inner_text() == answer_key[prompt]
+        assert local.get_attribute("data-reaction") == "correct"
+        for _ in range(20):
+            if page.evaluate("""() => {
+                advance(200);
+                return !!document.querySelector('#shade:not([hidden]) .panel-result, .quiz-board[data-phase=answer]');
+            }"""):
+                break
+    assert page.locator(".panel-result").is_visible()
+    assert page.locator("#dialog-title").inner_text() == "練習成績"
+    return int(page.locator(".standing.seat-0 strong").inner_text().split()[0]), prompts
+
+
 def exercise(browser, file, touch, left_hand=False, name="", controller="keyboard"):
     size = (320, 480) if touch else (960, 640)
     page, errors = make_page(browser, file, *size, touch=touch)
     try:
+        page.evaluate("""localStorage.setItem('goldfish-recess.v1',
+            JSON.stringify({scores:{quizZh:75,lights:23},played:0,won:0}))""")
+        page.reload()
+        page.evaluate("advance(16)")
+        click(page, "records")
+        assert page.locator('[data-id="quizZh"] small').inner_text() == "75 分"
+        assert page.locator('[data-id="lights"] small').inner_text() == "23 分"
+        click(page, "home")
         target = enter(page, left_hand)
         correct = target["reveal"]["correct"]
         wrong = (correct + 1) % 3
@@ -228,15 +276,17 @@ def exercise(browser, file, touch, left_hand=False, name="", controller="keyboar
         assert page.evaluate("JSON.parse(localStorage.getItem('goldfish-recess.v1')).scores.quizZh") == 150
         assert page.evaluate("JSON.parse(localStorage.getItem('goldfish-recess.v1')).played") == 0
         snapshot(page, name+"-final")
-        click(page, "launch")
-        assert page.locator("#score-0").inner_text() == "0"
+        score, replay_prompts = replay(page, touch)
+        assert replay_prompts[0] != target["prompt"]
+        assert score > 150
         page.reload()
         page.evaluate("advance(16)")
         click(page, "records")
-        assert page.locator('[data-id="quizZh"] small').inner_text() == "150 分"
+        assert page.locator('[data-id="quizZh"] small').inner_text() == f"{score} 分"
+        assert page.locator('[data-id="lights"] small').inner_text() == "23 分"
         assert page.locator(".book-totals b").all_inner_texts() == ["0", "0"]
         assert not errors, errors
-        return [target["id"], target["prompt"], target["options"], keys]
+        return [target["id"], target["prompt"], target["options"], keys, score, replay_prompts]
     finally:
         page.context.close()
 

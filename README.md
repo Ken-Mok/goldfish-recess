@@ -61,7 +61,7 @@ In a full direct room, the host sends a board update to each of three guests. Ea
 
 Choose **一個人玩** and pick your classmate and computer difficulty. Start a party of 3, 5, 9 or 15 rounds, or use **自由練習** to choose and replay one mini-game. Both options work offline. You can also [build a self-contained offline file](#build-and-verify).
 
-**爆笑中文版** is a practice-only Cantonese quiz with ten shuffled questions. Choose A, B or C within eight seconds. The reveal shows the answer, everyone's picks and the points earned. Its personal best has its own place in the record book.
+**爆笑中文版** is a practice-only Cantonese quiz that draws ten questions from 100 original puzzles. Choose A, B or C within eight seconds. The scroll reveals the answer, everyone's picks and the points earned. A single correct player gets the spotlight. Its personal best has its own place in the record book.
 
 Browsers [handle saved data for local files differently](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage#description). If your browser shows local storage in its developer tools, open the downloaded game, delete only the `goldfish-recess.v1` entry for that file and reload before playing again. This resets the record book and settings together.
 
@@ -197,6 +197,7 @@ For broader Chromium coverage, run these suites one at a time.
 
 ```sh
 .venv/bin/python tests/quiz_play.py
+.venv/bin/python tests/quiz_layout.py
 .venv/bin/python tests/touch_play.py
 .venv/bin/python tests/shared_yard.py
 .venv/bin/python tests/playthrough.py

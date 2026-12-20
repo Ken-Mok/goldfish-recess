@@ -457,7 +457,8 @@ const Recess = (() => {
     rules[game.id]={init,bot,tick};
   }
   const makeQuiz=typeof module==='undefined'?schoolQuiz:require('./quiz.js');
-  const quiz=makeQuiz({choices,FPS,flag});
+  const zh=typeof module==='undefined'?cantoneseQuiz:require('./quiz-zh.js');
+  const quiz=makeQuiz({choices,FPS,flag},zh);
   rules[quiz.game.id]={init:quiz.init,tick:quiz.tick,bot:quiz.bot};
   // Only the practice picker and local records include the unreleased quiz.
   const practiceCatalog=[...catalog,quiz.game];

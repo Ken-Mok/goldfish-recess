@@ -19,12 +19,14 @@ const Icons = (() => {
         p.rect(16,y+4,3,2,y===3?gold:'#64ffad');
       }
     },
-    quiz(p) {
-      p.rect(4,4,16,16,ink);p.rect(5,5,14,13,red);
-      p.rect(6,6,12,2,gold);p.rect(6,16,12,1,orange);
-      p.rect(8,10,2,2,paper);p.rect(14,10,2,2,paper);
-      p.rect(9,13,6,1,ink);p.rect(10,14,4,1,paper);
-      p.dot(3,3,gold,2);p.dot(21,19,gold,2);
+    quizBrush(p) {
+      p.round(3,4,17,15,2,ink);p.rect(4,5,15,13,'#9e2e3c');
+      p.rect(2,5,2,13,orange);p.rect(19,5,2,13,orange);
+      p.rect(4,6,14,2,gold);p.rect(5,15,12,2,'#df7652');
+      p.poly([18,2,22,5,12,15,8,15,8,11],ink);
+      p.poly([18,3,20,5,13,12,11,10],gold);
+      p.poly([11,10,14,13,9,19,6,20,7,16],ink);
+      p.rect(9,14,2,2,cream);p.rect(5,21,4,1,ink);
     },
     network(p) {
       p.oval(12,12,10,10,blue);p.oval(12,11,9,9,sky);

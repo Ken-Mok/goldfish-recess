@@ -31,12 +31,10 @@ test('the practice bank is distinct and preserves the released catalogue and see
   }
   const other=tour({seed:71});
   assert.notDeepEqual(other.map(q=>q.id),cards.map(q=>q.id));
-  const byId=new Map(cards.map(q=>[q.id,q]));
-  assert.ok(other.some(q=>q.options.join('/')!==byId.get(q.id).options.join('/')));
-  for(const q of other) {
-    const original=byId.get(q.id);
-    assert.equal(q.options[q.correct],original.options[original.correct]);
-  }
+  assert.ok(other.some(q=>!cards.some(first=>first.id===q.id)));
+  const {bank}=require('../src/quiz-zh.js');
+  const byId=new Map(bank.map(([id,,options,key])=>[id,options[key]]));
+  for(const q of [...cards,...other]) assert.equal(q.options[q.correct],byId.get(q.id));
 });
 
 test('the three computer classmates answer every question at each difficulty',()=>{
@@ -163,5 +161,59 @@ test('neither room mode can select the offline practice quiz',()=>{
     assert.deepEqual(packets.at(-1),{type:'error',code:'settings'});
     assert.equal(host.room.options.game,'');
     assert.equal(host.room.round,null);
+  }
+});
+
+test('the Chinese practice bank has 100 unique prompts and balanced source keys',()=>{
+  const {bank}=require('../src/quiz-zh.js');
+  assert.equal(bank.length,100);
+  const sourceSlots=[0,0,0],seenSlots=new Set();
+  for(const [id,prompt,options,key,punchline] of bank) {
+    assert.ok([prompt,...options,punchline].every(text=>text.trim()===text && text),id);
+    assert.equal(options.length,3,id);
+    assert.equal(new Set(options).size,3,id);
+    assert.ok(Number.isInteger(key) && key>=0 && key<3,id);
+    sourceSlots[key]++;
+  }
+  assert.deepEqual(sourceSlots,[33,33,34]);
+  const cards=new Map();
+  for(let seed=1;seed<=128 && cards.size<100;seed++) {
+    for(const card of tour({seed})) {
+      const ordered=card.options.slice().sort();
+      assert.equal(ordered.length,3,card.id);
+      assert.equal(new Set(ordered).size,3,card.id);
+      assert.ok(Number.isInteger(card.correct) && card.correct>=0 && card.correct<3,card.id);
+      const entry={prompt:card.prompt,options:ordered,answer:card.options[card.correct]};
+      if(cards.has(card.id)) assert.deepEqual(entry,cards.get(card.id));
+      cards.set(card.id,entry);
+      seenSlots.add(card.correct);
+    }
+  }
+  assert.deepEqual([...cards.keys()].sort(),Array.from({length:100},(_,i)=>'zh-'+String(i+1).padStart(2,'0')).sort());
+  assert.equal(new Set([...cards.values()].map(card=>card.prompt)).size,100);
+  assert.equal(seenSlots.size,3);
+});
+
+test('each reveal outcome is public on reveal only and emits one matching cue',()=>{
+  const correct=tour()[0].correct, right=bits[correct], wrong=bits[(correct+1)%3];
+  for(const [picks,outcome] of [
+    [[right,wrong,0,wrong],'sole'],[[wrong,wrong,wrong,wrong],'all-wrong'],
+    [[0,0,0,0],'all-timeout'],[[wrong,0,wrong,0],'mixed'],
+    [[right,right,wrong,0],'mixed']
+  ]) {
+    const s=round();
+    Game.step(s,picks.map(pressed=>({pressed})));
+    if(picks.includes(0)) {
+      assert.ok(!view(s).reveal);
+      assert.deepEqual(s.signals,[]);
+      advance(s,479);
+    }
+    assert.equal(view(s).reveal.outcome,outcome);
+    assert.deepEqual(s.signals,[{type:'quiz-reveal',outcome}]);
+    advance(s,191);
+    assert.deepEqual(s.signals,[]);
+    Game.step(s);
+    assert.ok(!view(s).reveal);
+    assert.deepEqual(s.signals,[]);
   }
 });
