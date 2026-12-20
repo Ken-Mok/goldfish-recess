@@ -28,7 +28,7 @@ The eleven redesigned contests use the same space for every seat. The beach alre
 
 - [The scripted player](../tests/player.js) makes a decision every 100 ms using positions, prompts, warning signs and other visible cues. It competes against three Normal classmates on the same seeds as four simpler strategies. A tie for first counts as first. Run `node tests/player.js 16` for 1,200 rounds.
 - [The browser playthrough](../tests/playthrough.py) sends keyboard events and scores in each practice game. [The phone checks](../tests/touch_play.py) use independent contacts, hand swapping, rotation, rapid reversals and the shot meter. [Shared fields](../tests/shared_yard.py) checks personal markers in a crowd, at edges and across viewport changes.
-- [The room checks](../tests/online_moves.py) compare a sweet potato hit and block, a ball throw, a tide, a yellow run, a red penalty and four independent memory patterns. [The party check](../tests/online_party.py) follows four seats through a real-time shuffled party. Each screen must see all four seats move diagonally on every movement board and report the same points and cumulative awards.
+- [The room checks](../tests/online_moves.py) compare a sweet potato hit and block, a ball throw, a tide, a yellow run, a red penalty and four independent memory patterns. The [memory observer](../tests/memory-view.js) compares the incoming board, canvas fill and Web Audio frequency at each of the 23 prompts per player. One guest renews the connection during the second set. All four perfect rows must score 33 points each over the five sets. [The party check](../tests/online_party.py) follows four seats through a real-time shuffled party. Each screen must see all four seats move diagonally on every movement board and report the same points and cumulative awards.
 - [Room QR and sound](../tests/room_qr.py) checks QR decoding and measures Web Audio output through mute and recovery.
 
 ## Seeded playthrough results
@@ -102,6 +102,10 @@ A held stroke used to pay again on a joystick when a current opened. The simulat
 Two mobile-size tabs ran the [visibility test](../tests/host_visibility.py) with Chromium and WebKit taking turns as the direct host. The guest received a confirmed pause, reconnected and resumed the same round. Suppressing all updates produced a waiting message. Suppressing only the resume board triggered a fresh sync. A hidden guest released its direction without pausing the other player. A server match continued and solo play waited for an explicit resume.
 
 Those checks inject visibility events. A separate Chrome for Testing 161 run changed tabs at 844 × 390 and froze the hidden host for 2.6 seconds. The guest stayed on tick 15 until the browser resumed and returned to the game. Its first sampled update after five more ticks was tick 22. This checks a browser lifecycle on Linux. A phone OS may discard a background tab entirely, which uses the host-loss recovery path.
+
+### Keeping the screen awake
+
+The [mobile support table](https://developer.mozilla.org/en-US/docs/Web/API/WakeLock/request#browser_compatibility) lists Chrome for Android from 84 and Safari on iOS from 16.4. [WebKit introduced the feature in Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/#screen-wake-lock-api). Earlier iOS releases and some [Home Screen web apps before iOS 18.4](https://webkit.org/b/254545) may still dim or lock. A supported browser can also [release a lock to save power](https://www.w3.org/TR/screen-wake-lock/#auto-releasing-wake-locks). A host can keep the tab visible and wake the phone by hand, or choose server mode.
 
 ## Limits
 

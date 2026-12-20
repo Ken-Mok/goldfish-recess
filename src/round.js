@@ -13,12 +13,14 @@ const RoundSync = (() => {
   function frame(round,signals=[],seat) {
     const {id,phase,time}=round;
     const shown=phase==='reveal';
-    const {game,fieldVersion,rng,botRng,menu,targets,decoys,biteAt,phaseTick,lightPlan,nextWave,sequence,answer,players,objects,...view}=round;
+    const {game,fieldVersion,rng,botRng,menu,targets,decoys,biteAt,phaseTick,lightPlan,nextWave,sequence,patterns,answer,players,objects,...view}=round;
     if(id==='lights') delete view.switch;
     if(id==='memory') {
-      const visible=row=>row.map((key,i)=>shown || (phase==='show' && i===view.display)?key:0);
-      view.sequence=visible(sequence);
-      if(round.patterns) view.patterns=round.patterns.map(visible);
+      // sequence is also seat zero's answer row. Keep the shared board
+      // blank, including any pitched note from a shared-row checkpoint.
+      view.sequence=shown?sequence:sequence.map(()=>0);
+      if(shown && patterns) view.patterns=patterns;
+      if(!shown) signals=signals.map(s=>s.type==='note'||s.type==='cue'?{type:'cue'}:s);
     }
     if(id==='math' && shown) view.answer=answer;
     view.objects=id==='music'?objects.filter(o=>o.at>=time-.25 && o.at<=time+2.5):objects;
@@ -48,6 +50,16 @@ const RoundSync = (() => {
   }
 
   function forSeat(round,view,seat) {
+    if(round.id==='memory' && view.phase==='show' && view.display>=0) {
+      if(!Number.isInteger(seat) || !round.players[seat]) return view;
+      const row=round.patterns?round.patterns[seat]:round.sequence;
+      const pitch=row?.[view.display];
+      if(!pitch) return view;
+      const sequence=view.sequence.slice();
+      sequence[view.display]=pitch;
+      const signals=view.signals.map(s=>s.type==='cue'?{type:'note',pitch}:s);
+      return {...view,sequence,signals};
+    }
     if(round.id!=='hoops') return view;
     const p=round.players[seat];
     if(!p || p.hasBall || (!p.cd && !(p.reachAt>round.tick))) return view;

@@ -607,7 +607,7 @@ const Arena = (() => {
   function memoryBoard(p,s,seat) {
     const reveal=s.phase==='reveal',ready=s.phase==='play';
     const row=s.patterns?.[seat]||s.sequence,len=row.length;
-    if(s.patterns) tag(p,seat,105,31,true);
+    if(s.humans>1) tag(p,seat,105,31,true);
     for(let i=0;i<len;i++) {
       const x=192+(i-(len-1)/2)*49;
       box(p,x-20,54,40,39,'#174c4a',5,'#a4e9c1');

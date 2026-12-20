@@ -446,19 +446,20 @@ test('the host sees each steering step and hears each sound once without additio
   play.close();
 });
 
-function directTabs(game='balloons',hidden=false) {
+function directTabs(game='balloons',{hidden=false,count=2,wakeLock}={}) {
   const vm=require('node:vm'),fs=require('node:fs');
-  const {host,seats:[,guest]}=table();
+  const {host,seats}=table(count),guests=seats.slice(1);
   host.post({type:'configure',count:3,difficulty:1,game});
-  launch(host,[guest]);
-  const views=[[],[]],tabs=[],results=[],commands=[];
+  launch(host,guests);
+  const views=seats.map(()=>[]),sent=seats.map(()=>[]),tabs=[],results=[],commands=[];
   let now=0,timer,dropBoard=false;
   class Channel {
     constructor(seat) {this.seat=seat;}
     update() {}
-    broadcast(encode) {this.send(1,encode(1));}
+    broadcast(encode) {for(const guest of guests) this.send(guest.seat,encode(guest.seat));}
     send(i,data) {
       const packet=JSON.parse(data);
+      if(this.seat===0) sent[i].push(packet);
       if(packet.type==='input') commands.push(packet);
       if(dropBoard && packet.type==='board') {dropBoard=false;return;}
       if(tabs[i].info) tabs[i].receive(this.seat,packet);
@@ -467,21 +468,61 @@ function directTabs(game='balloons',hidden=false) {
   }
   const context=vm.createContext({
     Recess:require('../src/game.js'),RoundSync:require('../src/round.js'),PeerLinks:{Links:Channel},
-    performance:{now:()=>now},crypto:{getRandomValues:()=>[415]},document:{hidden},
+    performance:{now:()=>now},crypto:{getRandomValues:()=>[415]},document:{hidden},navigator:{wakeLock},
     setInterval(fn) {timer=fn;},clearInterval(){}
   });
   const Play=vm.runInContext(fs.readFileSync(require.resolve('../src/direct.js'),'utf8')+
     '\nDirectPlay',context);
   for(const [i,view] of views.entries()) tabs.push(new Play(i,m=>results.push(m),m=>view.push(m)));
-  tabs[1].update(guest.state);
+  for(const guest of guests) tabs[guest.seat].update(guest.state);
   tabs[0].update(host.state);
-  return {host:tabs[0],guest:tabs[1],views,commands,results,
+  return {host:tabs[0],guest:tabs[1],views,sent,commands,results,
     tick(n) {for(let j=0;j<n;j++) {now+=1000/60;timer();}},
     wait(ms) {now+=ms;return now;},
     loseNextBoard() {dropBoard=true;},
-    rejoin() {tabs[1].update(guest.state);}
+    rejoin(i=1) {tabs[i].update(seats[i].state);}
   };
 }
+
+test('direct memory sends each guest and the local host one prompt and one note per symbol',()=>{
+  const {host,views,sent,results,tick,rejoin}=directTabs('memory',{count:4});
+  assert.doesNotMatch(JSON.stringify(host.info),/"(round|patterns|sequence|answers|pitch)":/);
+  tick(138);
+  for(let i=1;i<4;i++) {
+    rejoin(i);
+    const sync=sent[i].at(-1);
+    assert.equal(sync.type,'board');
+    assert.equal(sync.round.display,0);
+    assert.deepEqual(sync.round.signals,[]);
+  }
+  host.visibility(true);
+  host.visibility(false);
+  tick(43*60);
+  assert.equal(results.length,1);
+  assert.doesNotMatch(JSON.stringify(results),/"(round|patterns|sequence|answers|pitch)":/);
+  for(const [i,messages] of views.entries()) {
+    const boards=messages.filter(m=>m.round).map(m=>m.round);
+    if(i) assert.deepEqual(sent[i].filter(m=>m.round).map(m=>m.round),boards);
+    for(let set=0;set<5;set++) {
+      const frames=boards.filter(s=>s.index===set);
+      const row=frames.find(s=>s.phase==='reveal').patterns[i];
+      const notes=[];
+      for(const s of frames) {
+        if(s.phase==='reveal') continue;
+        assert.ok(!('patterns' in s));
+        assert.deepEqual(s.sequence,row.map((key,j)=>s.phase==='show' && s.display===j?key:0));
+        for(const sound of s.signals) {
+          assert.notEqual(sound.type,'cue');
+          if(sound.type==='note') {
+            assert.equal(sound.pitch,s.sequence[s.display]);
+            notes.push(sound.pitch);
+          }
+        }
+      }
+      assert.deepEqual(notes,[...row]);
+    }
+  }
+});
 
 test('direct boards, live frames and sync responses keep future events and CPU plans private',()=>{
   for(const id of ['orders','hoops','treasure','fishing']) {
@@ -541,6 +582,116 @@ test('direct gauges reveal possession to everyone and keep release details on ea
   rejoin();check(1);
   tick(48);
   for(const i of [0,1]) assert.ok(!('lastTarget' in last(i).players[i]));
+});
+
+function screenLocks() {
+  const requests=[];
+  return {
+    requests,
+    request(type) {
+      const pending=Promise.withResolvers();
+      requests.push({type,...pending});
+      return pending.promise;
+    },
+    async grant(index) {
+      const lock=Object.assign(new EventTarget(),{
+        released:false,releases:0,
+        revoke() {this.released=true;this.dispatchEvent(new Event('release'));},
+        async release() {this.releases++;this.revoke();}
+      });
+      requests[index].resolve(lock);
+      await new Promise(resolve=>setImmediate(resolve));
+      return lock;
+    }
+  };
+}
+
+test('a screen wake lock follows only a visible direct host through countdown and play',async()=>{
+  const wakeLock=screenLocks();
+  const {host,guest,tick,rejoin,results}=directTabs('balloons',{wakeLock,hidden:true});
+  guest.visibility(false);
+  rejoin();
+  assert.equal(wakeLock.requests.length,0);
+  host.visibility(false);
+  assert.deepEqual(wakeLock.requests.map(r=>r.type),['screen']);
+  const first=await wakeLock.grant(0);
+  tick(142);
+  rejoin();
+  host.update(host.info);
+  assert.equal(wakeLock.requests.length,1);
+  host.visibility(true);
+  assert.equal(first.releases,1);
+  host.visibility(false);
+  const second=await wakeLock.grant(1);
+  second.revoke();
+  host.update(host.info);
+  tick(12);
+  assert.equal(wakeLock.requests.length,2,'OS revocation must not start a retry loop');
+  host.visibility(true);host.visibility(false);
+  assert.equal(second.releases,0);
+  const last=await wakeLock.grant(2);
+  tick(1800);
+  assert.equal(results.length,1);
+  assert.equal(last.releases,1);
+  host.visibility(true);host.visibility(false);
+  host.close();
+  assert.equal(last.releases,1);
+  assert.equal(wakeLock.requests.length,3);
+});
+
+test('a delayed screen wake lock cannot outlive a host, replace a new lock or block play',async()=>{
+  const wakeLock=screenLocks();
+  const {host,views,results,tick}=directTabs('balloons',{wakeLock});
+  const info=host.info;
+  tick(140);
+  assert.equal(views[1].at(-1).round.tick,4);
+  host.visibility(true);host.visibility(false);
+  const current=await wakeLock.grant(1),late=await wakeLock.grant(0);
+  assert.equal(late.releases,1);
+  assert.equal(current.releases,0);
+  host.update({...info,host:1});
+  assert.equal(current.releases,1);
+  for(const stage of ['lobby','brief','result','final']) host.update({...info,stage});
+  host.update({...info,mode:'server',stage:'play'});
+  assert.equal(wakeLock.requests.length,2);
+  host.update({...info,run:2});
+  tick(136+1800);
+  assert.equal(results[0].run,2);
+  assert.equal((await wakeLock.grant(2)).releases,1);
+  host.update({...info,run:3});
+  host.close();
+  assert.equal((await wakeLock.grant(3)).releases,1);
+});
+
+test('a late screen wake lock release event cannot clear a replacement when leaving',async()=>{
+  const wakeLock=screenLocks();
+  const {host}=directTabs('balloons',{wakeLock});
+  const old=await wakeLock.grant(0);
+  old.release=async()=>{throw new Error('Already released');};
+  host.visibility(true);host.visibility(false);
+  const current=await wakeLock.grant(1);
+  old.revoke();
+  host.close();
+  assert.equal(current.releases,1);
+});
+
+test('unsupported or denied screen wake locks never interrupt the game or retry on updates',async()=>{
+  for(const failure of ['unsupported','throw','reject']) {
+    let attempts=0;
+    const wakeLock=failure==='unsupported'?undefined:{request() {
+      attempts++;
+      const error=new Error('Denied');
+      if(failure==='throw') throw error;
+      return Promise.reject(error);
+    }};
+    const {host,tick,views}=directTabs('balloons',{wakeLock});
+    await new Promise(resolve=>setImmediate(resolve));
+    host.update(host.info);
+    tick(140);
+    assert.equal(views[1].at(-1).round.tick,4);
+    assert.equal(attempts,failure==='unsupported'?0:1);
+    host.close();
+  }
 });
 
 test('hiding the direct host freezes the countdown and a reconnect sees that same pause',()=>{
@@ -608,7 +759,7 @@ test('returning resumes the same direct round with fresh controls and one final 
 });
 
 test('a hidden host starts paused and a guest missing the resume board can recover',()=>{
-  const {host,guest,views,loseNextBoard,tick}=directTabs('balloons',true);
+  const {host,guest,views,loseNextBoard,tick}=directTabs('balloons',{hidden:true});
   const last=()=>views[1].at(-1);
   tick(150);
   assert.equal(last().paused,true);

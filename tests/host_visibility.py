@@ -42,7 +42,7 @@ def solo(browser):
         page.context.close()
 
 
-def open_pair(browsers, url, server, game="dragon"):
+def open_pair(browsers, url, server, game="dragon", init=None):
     pages = []
     for index, browser in enumerate(browsers):
         page = browser.new_page(viewport={"width": 740, "height": 360}, has_touch=True,
@@ -50,6 +50,8 @@ def open_pair(browsers, url, server, game="dragon"):
         pages.append(page)
         page.set_default_timeout(12000)
         page.add_init_script("localStorage.setItem('goldfish-recess.v1', JSON.stringify({audio:false}))")
+        if init:
+            page.add_init_script(init)
         instrument(page)
         page.goto(url)
         track_connection(page)

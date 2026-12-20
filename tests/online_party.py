@@ -25,6 +25,11 @@ OBSERVE = """() => {
             moved:[false,false,false,false],safe:true};
         if(['decoys','lightPlan','biteAt','phaseTick','fuse','nextWave','menu','targets'].some(k=>k in s))
             field.safe=false;
+        if(s.id==='memory' && s.phase!=='reveal') {
+            const visible=s.phase==='show'?s.display:-1;
+            if('patterns' in s || s.sequence.some((x,i)=>i!==visible && x!==0) ||
+               s.players.some(p=>p.answers.some(Boolean))) field.safe=false;
+        }
         field.phase=s.phase;
         for(const p of s.players) {
             if(s.id==='hoops' && (p.hasBall!==Number.isFinite(p.target) ||
