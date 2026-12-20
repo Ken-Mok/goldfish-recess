@@ -236,7 +236,12 @@ test('a remote seat keeps receiving frames when the original host request expire
   await advance(450,a,b);
   assert.equal(guest.state.stage,'brief');
   b.message(guest,{type:'ready',run:1});
-  await advance(10500,a,b);
+  await advance(300,a,b);
+  const round=a.rooms.get(code).round;
+  assert.equal(round.tick,0);
+  // Keep rocks and currents out of the input and score relay check.
+  round.next=round.game.seconds;
+  await advance(10200,a,b);
   assert.equal(staleReads,0);
   assert.deepEqual(guest.closed,[]);
   assert.equal(guest.state.stage,'play');
