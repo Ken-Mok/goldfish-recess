@@ -1,6 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {once}=require('node:events');
+const {Duplex}=require('node:stream');
 const {WebSocket}=require('ws');
 const {makeServer}=require('../server/main.js');
 
@@ -51,6 +52,73 @@ test('upgrades require a matching origin and socket endpoint',async t=>{
   assert.equal((await response).seat,0);
   valid.close();
 });
+
+// Drive the HTTP upgrade boundary in memory. Only the status line matters.
+function upgrades(t,{vercel=false,keepOpen=false}={}) {
+  const app=makeServer({vercel,page:'',autoTick:false});
+  t.after(()=>app.close());
+  return (peer,forwarded,other)=>{
+    let status;
+    const socket=new Duplex({
+      read() {},
+      write(data,encoding,done) {status=Number(data.toString('ascii',9,12));done();}
+    });
+    socket.remoteAddress=peer;
+    const headers={host:'game.test',origin:vercel?'https://game.test':'http://game.test',
+      upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':'dGhlIHNhbXBsZSBub25jZQ==',
+      'x-vercel-forwarded-for':forwarded,'x-forwarded-for':other,'x-real-ip':other};
+    app.server.emit('upgrade',{method:'GET',url:'/api/socket',headers},socket,Buffer.alloc(0));
+    if(!keepOpen || status!==101) socket.destroy();
+    return status;
+  };
+}
+
+test('local upgrades count only the socket peer and group IPv4-mapped spellings',t=>{
+  const open=upgrades(t);
+  for(let i=0;i<90;i++) {
+    const peer=i%2?'192.0.2.1':'::FFFF:c000:201';
+    assert.equal(open(peer,'198.51.100.'+(i+1),'203.0.113.'+(i+1)),101);
+  }
+  assert.equal(open('::ffff:192.0.2.1'),403);
+  assert.equal(open('192.0.2.2'),101);
+});
+
+test('Vercel upgrades share a minute across IPv6 spellings while other clients keep their own allowance',t=>{
+  const open=upgrades(t,{vercel:true});
+  let now=1000;
+  t.mock.method(Date,'now',()=>now);
+  for(let i=0;i<90;i++) {
+    const address=i%2?'2001:db8::a':'2001:0DB8:0:0:0:0:0:000A';
+    assert.equal(open('192.0.2.1',address,'198.51.100.'+(i+1)),101);
+  }
+  now+=59_999;
+  assert.equal(open('192.0.2.2','2001:db8::a'),403);
+  assert.equal(open('192.0.2.1','2001:db8::b'),101);
+  now++;
+  assert.equal(open('192.0.2.1','2001:db8::a'),101);
+});
+
+test('ambiguous or invalid Vercel addresses fall back to the socket and then a shared anonymous limit',t=>{
+  const open=upgrades(t,{vercel:true});
+  const bad=[undefined,'','invalid','192.0.2.8, 192.0.2.9','2001:db8::1%eth0','192.0.2.8:443',
+    ['192.0.2.8','192.0.2.9'],'[2001:db8::1]','192.0.2.999'];
+  for(let i=0;i<90;i++) {
+    const value=bad[i%bad.length];
+    assert.equal(open('192.0.2.1',value,'198.51.100.'+(i+1)),101);
+    assert.equal(open(i%2?undefined:'unavailable',value),101);
+  }
+  for(const value of bad) assert.equal(open('192.0.2.1',value),403);
+  assert.equal(open(undefined,undefined),403);
+  assert.equal(open('192.0.2.2',undefined),101);
+  assert.equal(open('192.0.2.1','192.0.2.8'),101);
+});
+
+test('the active socket cap covers all client buckets together',t=>{
+  const open=upgrades(t,{vercel:true,keepOpen:true});
+  for(let i=0;i<240;i++) assert.equal(open('192.0.2.1','198.51.100.'+(1+i%3)),101);
+  assert.equal(open('192.0.2.1','198.51.100.4'),403);
+});
+
 test('malformed, binary and oversized messages end the individual connection',async t=>{
   const {origin,ws}=await serve(t);
   for(const [body,code] of [['{',1007],[Buffer.from('hello'),1008],['x'.repeat(1200),1009]]) {

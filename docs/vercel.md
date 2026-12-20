@@ -26,6 +26,14 @@ The simulation decides when to switch lights, issue a wave warning or evaluate a
 
 The memory game keeps a bounded queue of button presses per seat. A slow browser or a relay can deliver several presses together, including two presses of the same key. Preserve their order until the game consumes them. The room builds this queue from validated individual messages and clears it on disconnect.
 
+## Connection limits
+
+The site's public hostname goes directly to Vercel. [Vercel's request headers](https://vercel.com/docs/headers/request-headers#x-vercel-forwarded-for) identify the client at that edge. The [upgrade request](https://vercel.com/docs/functions/websockets) passes through the routing layer before a worker accepts a WebSocket. In this deployment, only the Vercel entry point enables trust in a single valid `x-vercel-forwarded-for` address. A local server always uses the socket peer. Missing, malformed, scoped or multi-address platform values fall back to the peer, with one shared bucket if neither address is available. Expanded and compressed IPv6 spellings share a bucket. IPv4 and its IPv4-mapped IPv6 form also share one.
+
+The [server](../server/main.js) checks the path and browser origin before counting an upgrade. Each worker admits up to 240 open connections and allows 90 eligible upgrade attempts in a 60-second window per address. Several players behind one network gateway can share that allowance. Address buckets live in worker memory and are swept after expiry. The 100 messages per second limit applies to one connection. A socket outside a room gets at most ten requests before it is closed. These limits reset with the worker and do not coordinate across instances.
+
+On 20 December 2026 a protected preview in `hkg1` checked an HTTPS request and a WebSocket upgrade, then repeated both with a reserved documentation address supplied in `x-forwarded-for`. All four requests had one valid, matching value in `x-vercel-forwarded-for`, `x-forwarded-for` and `x-real-ip`. None retained the supplied test value. The probe returned only booleans, logged no addresses and used no game data. The temporary access link was revoked. Repeat that preview check before changing the proxy chain or enabling a custom trusted proxy. Keep the production endpoint free of diagnostics.
+
 ## Release from a checkout
 
 Run the checks in the [README](../README.md) and inspect the source files selected for upload. A deployment uses the package manifest and lockfile, `vercel.json`, `index.html`, `tools/build.mjs` and the `api`, `server`, `assets` and `src` directories. The local issue tracker, tests, personal credentials and generated files stay outside the upload.
