@@ -39,6 +39,8 @@ The [server](../server/main.js) checks the path and browser origin before counti
 
 On 20 December 2026 a protected preview in `hkg1` checked an HTTPS request and a WebSocket upgrade, then repeated both with a reserved documentation address supplied in `x-forwarded-for`. All four requests had one valid, matching value in `x-vercel-forwarded-for`, `x-forwarded-for` and `x-real-ip`. None retained the supplied test value. The probe returned only booleans, logged no addresses and used no game data. The temporary access link was revoked. Repeat that preview check before changing the proxy chain or enabling a custom trusted proxy. Keep the production endpoint free of diagnostics.
 
+Each worker also has a default limit of 48 rooms across both modes. The limit controls admission. Measure clock drift and resource use under a specific workload before using that limit as a capacity estimate. [Local room capacity check](room-capacity.md)
+
 ## Release from a checkout
 
 Run the checks in the [README](../README.md) and inspect the source files selected for upload. A deployment uses the package manifest and lockfile, `vercel.json`, `index.html`, `tools/build.mjs`, `tools/sizes.mjs` and the `api`, `server`, `assets` and `src` directories. The local issue tracker, tests, personal credentials and generated files stay outside the upload.
