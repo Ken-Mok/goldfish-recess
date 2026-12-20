@@ -83,8 +83,8 @@ class Room {
       (s.link==='unsupported' || (i!==this.host && s.link!=='ready')));
   }
   broadcast(data,optional=false) {
-    const packet=JSON.stringify(data);
-    for(const slot of this.slots) slot?.client?.send(packet,optional);
+    const encode=RoundSync.encoder(data,this.round);
+    for(const [i,slot] of this.slots.entries()) slot?.client?.send(encode(i),optional);
   }
   announce() {
     this.revision++;

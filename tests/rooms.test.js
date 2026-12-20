@@ -327,6 +327,71 @@ test('copying the public answer row cannot earn points in memory',()=>{
   assert.deepEqual(host.frame.players[0].answers,seen);
 });
 
+test('all four public tickets keep their checks and pending items without the future menu',()=>{
+  const {players,room,start,launch,tick}=group();
+  start('orders');launch();
+  for(const [i,p] of room.round.players.entries()) {
+    p.order=[Game.RIGHT,Game.ACTION,Game.LEFT];
+    p.cursor=i;
+  }
+  tick(2);
+  room.announce();
+  for(const client of players) for(const view of [client.frame,client.last.round]) {
+    assert.ok(!('menu' in view));
+    assert.deepEqual(view.players.map(p=>p.cursor),[0,1,2,3]);
+    assert.deepEqual(view.players.map(p=>p.order),[[2,4,1],[0,4,1],[0,0,1],[0,0,0]]);
+    assert.ok(view.players.every(p=>!('orders' in p)));
+  }
+  assert.deepEqual(room.round.players[3].order,[2,4,1]);
+  assert.ok(room.round.menu.length>4);
+});
+
+test('each server viewer sees the live gauge, then only the shooter receives release feedback',()=>{
+  const {players,room,start,launch,tick,send}=group();
+  start('hoops');launch();
+  const empty=p=>{
+    for(const key of ['target','charge','catchTick','shots','power','lastTarget','made','narrow'])
+      assert.ok(!(key in p),key);
+  };
+  for(const client of players) client.last.round.players.forEach(empty);
+  send(players[3],'input',{held:0,pressed:Game.ACTION});tick(2);
+  for(const [i,client] of players.entries()) {
+    const thief=client.frame.players[3];
+    empty(thief);
+    assert.equal(thief.reachAt,i===3?25:undefined);
+  }
+  const shooter=room.round.players[1];
+  Object.assign(shooter,{x:96,y:133,target:.42,hitUntil:200});
+  tick(2);
+  send(players[1],'input',{held:Game.ACTION,pressed:Game.ACTION});
+  tick(30);
+  for(const client of players) {
+    const p=client.frame.players[1];
+    assert.equal(p.target,.42);
+    assert.ok(Math.abs(p.charge-.42)<.001);
+    assert.equal(p.catchTick,3);
+    assert.ok(!('power' in p) && !('lastTarget' in p));
+  }
+  send(players[1],'input',{held:0,pressed:0});
+  tick(2);
+  room.announce();
+  assert.equal(shooter.target,room.round.targets[1]);
+  for(const client of players) for(const view of [client.frame,client.last.round]) {
+    assert.ok(!('targets' in view));
+    const p=view.players[1];
+    assert.ok(!('target' in p) && !('shots' in p));
+    if(client!==players[1]) empty(p);
+    else {
+      assert.equal(p.lastTarget,.42);
+      assert.equal(p.narrow,true);
+      assert.ok(p.cd>0 && Math.abs(p.power-.42)<.001);
+      assert.equal(p.made,3);
+    }
+  }
+  tick(48);
+  for(const client of players) empty(client.frame.players[1]);
+});
+
 test('round snapshots do not leak sealed choices, future cues or private AI state',()=>{
   for(const id of ['math','treasure','fishing','memory','music','orders','hoops','parcel']) {
     const {host,room,start,launch,send,tick}=group(2);
@@ -336,7 +401,7 @@ test('round snapshots do not leak sealed choices, future cues or private AI stat
     for(const key of ['rng','botRng','menu','targets','biteAt','answer','phaseTick','fuse']) assert.equal(key in view,false);
     if(id==='parcel') assert.equal(view.remaining,null);
     for(const p of view.players) {
-      for(const key of ['plan','think','goal','catchAt','aim']) assert.equal(key in p,false);
+      for(const key of ['plan','think','goal','goalY','catchAt','aim']) assert.equal(key in p,false);
     }
     if(id==='treasure') {
       assert.ok(room.round.decoys.length>0);

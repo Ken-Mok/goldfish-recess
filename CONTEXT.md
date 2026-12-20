@@ -38,6 +38,10 @@
 
 **Possession** in basketball means holding one of two balls. A ball on the ground or in flight also counts towards the two. A new holder gets 0.55 seconds of protection from steals. Charging slows movement. Only releasing a charged shot launches the ball. If two players attempt to steal from one holder on the same tick, the closer one wins. Everyone can race to the rebound.
 
+Everyone sees the target and charge above each ball holder, the shot in flight and the points earned. During the 0.79-second cooldown, only the shooter's device receives the previous target, power and target width for the phone meter. Empty hands show no upcoming target. The full target list stays with the simulation.
+
+**Food ticket** shows all pending items on each of the four kitchen orders. A checkmark replaces each collected item. The cursor highlights what to collect next. At the end of the row, the green counter lights up for that player. The full menu and delivery count stay with the simulation.
+
 **Chest** is a shared prize that takes 1.3 seconds to open. Only one person can work on it at once. Releasing, leaving or getting shaken resets progress. A skull warns of a decoy before completion. Unrevealed decoy identities stay with the simulation.
 
 **Current** is a green arrow on the shared river. A ripple gives 44 ticks of warning. The first steering boat in range earns five points and a 1.5-second speed boost. A boat that arrived during the ripple can wait in place for the current. Each boat can earn one point for each side of a left-right stroke pair at the start and after taking a current. Holding one direction through a current counts as a single stroke. Rocks and unblocked splashes cancel boosts.

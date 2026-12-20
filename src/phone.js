@@ -47,6 +47,24 @@ const Phone = (() => {
       (meter||'<span class="gap"></span>')+'</div>';
   }
   function hoops(s,p,track) {
+    // Keep the bar in place while running for a rebound. An empty hand
+    // should never preview the next target, even on the offline board.
+    const idle=!p.hasBall && !p.cd;
+    if(track.idle!==idle) {
+      track.idle=idle;
+      for(const mark of track.children) mark.hidden=idle;
+      if(idle) {
+        track.setAttribute('aria-hidden','true');
+        track.removeAttribute('aria-valuenow');
+        track.target=track.margin=track.value=undefined;
+        for(const key of ['--target','--power','--margin','--perfect']) track.style.removeProperty(key);
+      } else track.removeAttribute('aria-hidden');
+    }
+    if(idle) {
+      const near=s.players.some(q=>q.hasBall && s.tick-q.catchTick>=33 && Math.hypot(q.x-p.x,q.y-p.y)<=32);
+      if(s.tick<p.reachAt) return ['等一等','回氣中','推搖桿追波','wait'];
+      return near?['偷波','快撳','對手貼身！而家偷波','go']:['偷波','貼近撳','跑去執波，埋身偷波',''];
+    }
     const {range}=s.game;
     const narrow=p.cd?p.narrow:s.tick<p.hitUntil;
     const margin=narrow?range.narrow:range.normal;
@@ -67,11 +85,6 @@ const Phone = (() => {
     if(p.cd) {
       if(p.made) return ['入波！','+'+p.made+' 分',p.made===3?'正中黃線':'入咗！','go'];
       return power<target?['太輕','再試吓','遲少少放','wait']:['太重','再試吓','早少少放','wait'];
-    }
-    if(!p.hasBall) {
-      const near=s.players.some(q=>q.hasBall && s.tick-q.catchTick>=33 && Math.hypot(q.x-p.x,q.y-p.y)<=32);
-      if(s.tick<p.reachAt) return ['等一等','回氣中','推搖桿追波','wait'];
-      return near?['偷波','快撳','對手貼身！而家偷波','go']:['偷波','貼近撳','跑去執波，埋身偷波',''];
     }
     if(Math.abs(power-target)<margin) return ['放手','射籃','而家放手！','go'];
     if(power>target) return ['放手','再試吓','過咗綠色位','stop'];

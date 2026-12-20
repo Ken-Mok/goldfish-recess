@@ -23,9 +23,13 @@ OBSERVE = """() => {
     Arena.Screen.prototype.draw=function(s) {
         const field=rounds[s.id]??={steer:!!s.game.steer,positions:s.players.map(p=>[p.x,p.y]),
             moved:[false,false,false,false],safe:true};
-        if(['decoys','lightPlan','biteAt','phaseTick','fuse','nextWave'].some(k=>k in s)) field.safe=false;
+        if(['decoys','lightPlan','biteAt','phaseTick','fuse','nextWave','menu','targets'].some(k=>k in s))
+            field.safe=false;
         field.phase=s.phase;
         for(const p of s.players) {
+            if(s.id==='hoops' && (p.hasBall!==Number.isFinite(p.target) ||
+               ('lastTarget' in p && (p.i!==this.seat || !p.cd)))) field.safe=false;
+            if(s.id==='orders' && p.order.some((item,j)=>j<p.cursor ? item!==0 : !item)) field.safe=false;
             const [x,y]=field.positions[p.i];
             if(p.dir && p.dy && Math.abs(x-p.x)>2 && Math.abs(y-p.y)>2) field.moved[p.i]=true;
         }

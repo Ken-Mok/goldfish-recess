@@ -701,6 +701,7 @@ b,strong { font-weight:400; }
   position:relative;grid-column:1/-1;height:52%;margin-bottom:.14em;border-radius:4px;
   background:#cc5749;box-shadow:0 0 0 2px #071737,0 0 0 3px #628fba;
 }
+.power-track[aria-hidden="true"] {background:#36567a;}
 .power-track span {position:absolute;inset-block:0;}
 .power-goal {left:calc(var(--target) - var(--margin));width:calc(2*var(--margin));background:#29d18d;}
 .power-centre {left:calc(var(--target) - var(--perfect));width:calc(2*var(--perfect));background:#ffdf46;}

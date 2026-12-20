@@ -72,7 +72,7 @@ class DirectPlay {
         // the host's own screen without sending it over any channel.
         if(this.match.stage==='play') {
           const {round,run}=this.match;
-          const view=RoundSync.frame(round,round.signals);
+          const view=RoundSync.frame(round,round.signals,this.seat);
           this.display({type:'frame',run,round:JSON.parse(JSON.stringify(view))});
         }
         continue;
@@ -87,11 +87,11 @@ class DirectPlay {
     }
   }
   publish(packet) {
-    const data=JSON.stringify(packet);
-    this.links.broadcast(data,packet.type==='frame');
+    const encode=RoundSync.encoder(packet,this.match.round);
+    this.links.broadcast(encode,packet.type==='frame');
     // Give the host the same public view. Never let the renderer mutate
     // objects in the private simulation.
-    const local=JSON.parse(data);
+    const local=JSON.parse(encode(this.seat));
     // The network packet collects two ticks of sounds. The host already
     // played the first tick, so keep only cues from this step.
     if(local.type==='frame') local.round.signals=this.match.round.signals.map(s=>({...s}));
@@ -102,7 +102,7 @@ class DirectPlay {
     if(info.stage!=='direct' || packet.run!==info.run) return;
     if(this.seat===info.host) {
       if(!this.match?.slots[i]?.client || this.result) return;
-      if(packet.type==='sync') this.links.send(i,JSON.stringify(this.board()));
+      if(packet.type==='sync') this.links.send(i,RoundSync.encoder(this.board(),this.match.round)(i));
       else if(!this.hidden && (packet.epoch??0)===this.epoch)
         this.match.input(i,packet,performance.now());
     } else if(i===info.host) {

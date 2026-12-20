@@ -142,8 +142,8 @@ const PeerLinks = (() => {
         } else if(link.ready) this.receive(link.seat,packet);
       };
     }
-    broadcast(data,optional=false) {
-      for(const seat of this.links.keys()) if(this.info.links[seat]==='ready') this.send(seat,data,optional);
+    broadcast(encode,optional=false) {
+      for(const seat of this.links.keys()) if(this.info.links[seat]==='ready') this.send(seat,encode(seat),optional);
     }
     send(i,data,optional=false) {
       const link=this.links.get(i),dc=link?.channel;

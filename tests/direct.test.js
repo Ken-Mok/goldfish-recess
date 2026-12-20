@@ -415,7 +415,7 @@ test('the host sees each steering step and hears each sound once without additio
   let timer,now=0;
   class Channel {
     update() {}
-    broadcast(text) {sent.push(JSON.parse(text));}
+    broadcast(encode) {sent.push(JSON.parse(encode(1)));}
     close() {}
   }
   const context=vm.createContext({
@@ -456,7 +456,7 @@ function directTabs(game='balloons',hidden=false) {
   class Channel {
     constructor(seat) {this.seat=seat;}
     update() {}
-    broadcast(data) {this.send(1,data);}
+    broadcast(encode) {this.send(1,encode(1));}
     send(i,data) {
       const packet=JSON.parse(data);
       if(packet.type==='input') commands.push(packet);
@@ -482,6 +482,66 @@ function directTabs(game='balloons',hidden=false) {
     rejoin() {tabs[1].update(guest.state);}
   };
 }
+
+test('direct boards, live frames and sync responses keep future events and CPU plans private',()=>{
+  for(const id of ['orders','hoops','treasure','fishing']) {
+    const {host,views,tick,rejoin}=directTabs(id);
+    const check=()=>{
+      for(const view of views) {
+        const board=view.at(-1).round;
+        for(const key of ['menu','targets','biteAt','decoys','rng','botRng']) assert.ok(!(key in board),key);
+        for(const p of board.players) {
+          for(const key of ['plan','think','goal','goalY','catchAt','aim']) assert.ok(!(key in p),key);
+          if(id==='orders') assert.ok(!('orders' in p));
+        }
+      }
+    };
+    check();
+    tick(136);
+    if(id==='orders') Object.assign(host.match.round.players[1],{order:[4,2,1],cursor:1});
+    tick(2);check();
+    rejoin();check();
+    if(id==='orders') for(const view of views) {
+      const ticket=view.at(-1).round.players[1];
+      assert.equal(ticket.cursor,1);
+      assert.deepEqual(Array.from(ticket.order),[0,2,1]);
+    }
+  }
+});
+
+test('direct gauges reveal possession to everyone and keep release details on each shooter’s device',()=>{
+  const {host,guest,views,tick,rejoin}=directTabs('hoops');
+  const last=i=>views[i].at(-1).round;
+  for(const i of [0,1]) assert.ok(last(i).players.every(p=>!('target' in p)));
+  tick(136);
+  const {players}=host.match.round;
+  Object.assign(players[0],{x:96,y:133,target:.42});
+  Object.assign(players[1],{x:288,y:133,target:.73});
+  tick(2);
+  const input=held=>({type:'input',run:1,held,pressed:held});
+  host.input(input(4));guest.input(input(4));
+  tick(30);
+  for(const i of [0,1]) {
+    assert.equal(last(i).players[0].target,.42);
+    assert.equal(last(i).players[1].target,.73);
+    assert.ok(last(i).players[0].charge>0);
+  }
+  host.input(input(0));guest.input(input(0));
+  const check=i=>{
+    const me=last(i).players[i],other=last(i).players[1-i];
+    assert.equal(me.lastTarget,i?.73:.42);
+    assert.equal(me.made,i?0:3);
+    assert.ok(me.power>.41 && me.power<.43);
+    assert.ok(!('target' in me) && !('target' in other));
+    assert.ok(!('lastTarget' in other) && !('power' in other));
+    assert.ok(!('targets' in last(i)));
+  };
+  tick(1);check(0); // host-only intermediate step
+  tick(1);check(0);check(1);
+  rejoin();check(1);
+  tick(48);
+  for(const i of [0,1]) assert.ok(!('lastTarget' in last(i).players[i]));
+});
 
 test('hiding the direct host freezes the countdown and a reconnect sees that same pause',()=>{
   const {host,guest,views,tick,wait,rejoin}=directTabs();
