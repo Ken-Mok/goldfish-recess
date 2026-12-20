@@ -61,7 +61,7 @@ In a full direct room, the host sends a board update to each of three guests. Ea
 
 Choose **一個人玩** and pick your classmate and computer difficulty. Start a party of 3, 5, 9 or 15 rounds, or use **自由練習** to choose and replay one mini-game. Both options work offline. You can also [build a self-contained offline file](#build-and-verify).
 
-**爆笑中文版** and **爆笑英文版** are practice-only wordplay quizzes. Each draws ten questions from its own bank of 100 puzzles and saves a separate personal best. Choose A, B or C within eight seconds. The English edition presents clues and choices in English and explains the wordplay in Cantonese. A single correct player gets the spotlight.
+**爆笑中文版**, **爆笑英文版** and **爆笑常識版** are practice-only quizzes. Each draws ten questions from its own bank of 100 and saves a separate personal best. Choose A, B or C within eight seconds, then read the 3.2-second reveal. The English edition explains its English wordplay in Cantonese. The Facts edition explains each answer before its Cantonese gag. A single correct player gets the spotlight. [Facts editorial references](docs/facts-quiz-sources.md)
 
 Browsers [handle saved data for local files differently](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage#description). If your browser shows local storage in its developer tools, open the downloaded game, delete only the `goldfish-recess.v1` entry for that file and reload before playing again. This resets the record book and settings together.
 
@@ -200,6 +200,8 @@ For broader Chromium coverage, run these suites one at a time.
 .venv/bin/python tests/quiz_layout.py
 .venv/bin/python tests/quiz_play.py --quiz quizEn
 .venv/bin/python tests/quiz_layout.py --quiz quizEn
+.venv/bin/python tests/quiz_play.py --quiz quizFacts
+.venv/bin/python tests/quiz_layout.py --quiz quizFacts
 .venv/bin/python tests/touch_play.py
 .venv/bin/python tests/shared_yard.py
 .venv/bin/python tests/playthrough.py

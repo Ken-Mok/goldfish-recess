@@ -10,7 +10,8 @@ from touch_play import gesture, point
 
 SEED = 52
 PAGES = ("index.html", "dist/goldfish-recess.html")
-QUIZZES = {"quizZh": "爆笑中文版", "quizEn": "爆笑英文版"}
+QUIZZES = {"quizZh": "爆笑中文版", "quizEn": "爆笑英文版", "quizFacts": "爆笑常識版"}
+QUIZ_EDITION = "id => ({quizZh:cantoneseQuiz,quizEn:englishQuiz,quizFacts:factsQuiz})[id]"
 CHOICES = ('[data-bit="1"]', '[data-bit="4"]', '[data-bit="2"]')
 
 
@@ -55,7 +56,7 @@ def check_layout(page):
 
 
 def bank(page, quiz):
-    return page.evaluate("id => (id === 'quizEn' ? englishQuiz : cantoneseQuiz).bank", quiz)
+    return page.evaluate(f"id => ({QUIZ_EDITION})(id).bank", quiz)
 
 
 def check_fonts(page, quiz):
@@ -110,6 +111,8 @@ def enter(page, left_hand, quiz):
         assert page.locator(".quiz-console").get_attribute("data-theme") == "airmail"
         assert page.locator(".quiz-question").get_attribute("lang") == "en"
         assert page.locator(".quiz-card span[lang=en]").count() == 3
+    if quiz == "quizFacts":
+        assert page.locator(".quiz-console").get_attribute("data-theme") == "lab"
     return page.evaluate("""([quiz,seed])=>{
         const s=Recess.create(quiz,{humans:4,seed});
         for(let i=0;i<480;i++) Recess.step(s);
@@ -164,12 +167,12 @@ def exercise(browser, file, touch, quiz, left_hand=False, name="", controller="k
     size = (320, 480) if touch else (960, 640)
     page, errors = make_page(browser, file, *size, touch=touch)
     try:
-        page.evaluate("""localStorage.setItem('goldfish-recess.v1',
-            JSON.stringify({scores:{quizZh:75,quizEn:40,lights:23},played:0,won:0}))""")
+        original_bests = {"quizZh": 75, "quizEn": 40, "quizFacts": 31, "lights": 23}
+        page.evaluate("""scores => localStorage.setItem('goldfish-recess.v1',
+            JSON.stringify({scores,played:0,won:0}))""", original_bests)
         page.reload()
         page.evaluate("advance(16)")
         click(page, "records")
-        original_bests = {"quizZh": 75, "quizEn": 40, "lights": 23}
         for game, best in original_bests.items():
             assert page.locator(f'[data-id="{game}"] small').inner_text() == f"{best} 分"
         click(page, "home")
@@ -277,6 +280,19 @@ def exercise(browser, file, touch, quiz, left_hand=False, name="", controller="k
             page.evaluate("advance(17)")
             assert page.locator(".quiz-seats span").first.inner_text() == "已揀"
         layouts = set()
+        phone_facts = touch and quiz == "quizFacts"
+        if phone_facts:
+            # Question two is open. Lock a visible distractor and leave the
+            # third question unanswered to exercise both real reveal states.
+            answer_key = {prompt: options[key] for _, prompt, options, key, _ in bank(page, quiz)}
+            question = page.locator(".quiz-question").inner_text()
+            options = page.locator(".quiz-card span").all_inner_texts()
+            wrong_choice = (options.index(answer_key[question])+1) % 3
+            page.locator(".quiz-pad "+CHOICES[wrong_choice]).tap()
+            page.evaluate("advance(17)")
+            assert page.locator(".quiz-seats span").first.inner_text() == "已揀"
+            assert page.locator(".quiz-card.correct").count() == 0
+        phone_reveals = set()
         for _ in range(100):
             if page.evaluate("advance(1300);!!document.querySelector('.panel-result')"):
                 break
@@ -285,6 +301,20 @@ def exercise(browser, file, touch, quiz, left_hand=False, name="", controller="k
             if state not in layouts:
                 check_layout(page)
                 layouts.add(state)
+                if phone_facts and state[1] == "reveal":
+                    for number, reaction, status in (
+                        (2, "puzzled", "ABC"[wrong_choice]+"　+0"), (3, "timeout", "未答　+0")
+                    ):
+                        if state[0].startswith(f"第 {number} /"):
+                            local = page.locator(".quiz-seats > div").first
+                            assert local.get_attribute("data-reaction") == reaction
+                            assert local.locator("span").inner_text() == status
+                            assert page.locator(".quiz-punchline").is_visible()
+                            phone_reveals.add(reaction)
+                            snapshot(page, f"{name}-{reaction}")
+        if phone_facts:
+            assert phone_reveals == {"puzzled", "timeout"}, phone_reveals
+            print(f"{file}: Facts phone correct, wrong and timeout reveals passed.", flush=True)
         assert len(layouts) == 18, layouts
         assert page.locator("#dialog-title").inner_text() == "練習成績"
         fits(page)

@@ -1,8 +1,9 @@
 // Render only the quiz's public view. Update the visible clock separately from the cards.
 function quizBoard(root,clock,{lang,theme}={}) {
   const letters=['A','B','C'];
+  const wrongGag={scroll:'燈籠都擰晒頭。',airmail:'封信兜返轉頭。',lab:'燒瓶都呆咗。'};
   const reactions={
-    'sole':'得一位答啱！','all-wrong':theme==='airmail'?'全班估錯！封信兜返轉頭。':'全班估錯！燈籠都擰晒頭。','all-timeout':'夠鐘！四張白卷。'
+    'sole':'得一位答啱！','all-wrong':'全班估錯！'+(wrongGag[theme]||wrongGag.scroll),'all-timeout':'夠鐘！四張白卷。'
   };
   root.innerHTML='<div class="quiz-banner"><span class="quiz-ribbon" aria-hidden="true"></span><span class="quiz-number"></span><span class="quiz-ribbon" aria-hidden="true"></span></div>'+
     '<h3 class="quiz-question"></h3><div class="quiz-options">'+letters.map(letter=>

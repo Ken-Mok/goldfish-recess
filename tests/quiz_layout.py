@@ -6,13 +6,13 @@ import os
 from playwright.sync_api import sync_playwright
 
 from browser_smoke import click, make_page
-from quiz_play import PAGES, QUIZZES, check_fonts, check_layout, enter, snapshot
+from quiz_play import PAGES, QUIZZES, QUIZ_EDITION, check_fonts, check_layout, enter, snapshot
 
 SIZES = ((320, 480), (568, 260), (568, 320), (640, 360), (667, 375))
 
 # Render controlled public states through the same board used in practice.
 SWEEP = """quiz => {
-    const edition=quiz==='quizEn'?englishQuiz:cantoneseQuiz;
+    const edition=(""" + QUIZ_EDITION + """)(quiz);
     const root=document.querySelector('.quiz-board');
     const renderer=quizBoard(root,document.querySelector('#time'),edition);
     const board=document.querySelector('.quiz-console');
@@ -127,7 +127,7 @@ SWEEP = """quiz => {
 # Use the game engine to resolve these rather than assigning CSS classes
 # in the fixture. The UI shares this renderer with the playable quiz.
 REACTION = """([quiz,id,kind]) => {
-    const edition=quiz==='quizEn'?englishQuiz:cantoneseQuiz;
+    const edition=(""" + QUIZ_EDITION + """)(quiz);
     const s=Recess.create(quiz,{humans:4,seed:52});
     const [,prompt,options,correct,punchline]=edition.bank.find(card=>card[0]===id);
     const right=[1,4,2][correct],wrong=[1,4,2][(correct+1)%3];
@@ -179,7 +179,7 @@ def layouts(browser, file, size, left, name, quiz):
                 assert bool(shown["reveal"]) == (kind != "long")
                 check_layout(page)
                 snapshot(page, f"{name}-{kind}")
-            if quiz == "quizEn":
+            if quiz != "quizZh":
                 page.evaluate(REACTION, [quiz, metrics["longestOption"]["id"], "sole"])
                 check_layout(page)
                 snapshot(page, f"{name}-longest-option")
