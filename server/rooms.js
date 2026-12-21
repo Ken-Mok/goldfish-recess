@@ -89,18 +89,21 @@ class Room {
     const encode=RoundSync.encoder(data,this.round);
     for(const [i,slot] of this.slots.entries()) slot?.client?.send(encode(i),optional);
   }
-  announce() {
-    this.revision++;
+  roomView() {
     const members=this.slots.map(slot=>this.present(slot)?'here':slot?'away':'cpu');
     const active=this.stage==='play'||this.stage==='countdown';
     const direct=this.mode==='webrtc';
-    this.broadcast({type:'room',code:this.code,stage:this.stage,host:this.host,mode:this.mode,
+    return {type:'room',code:this.code,stage:this.stage,host:this.host,mode:this.mode,
       rematch:this.rematch||undefined,
       peers:direct?this.slots.map(s=>this.present(s)?s.peer:null):undefined,
       links:direct?this.slots.map((s,i)=>!this.present(s)?null:i===this.host && s.link!=='unsupported'?'ready':s.link):undefined,
       members,assisted:this.assisted,partyAssisted:this.partyAssisted,ready:this.ready,options:this.options,run:this.run,turn:this.turn,
       total:this.games.length,game:this.games[this.turn],scores:this.scores,stars:this.stars,
-      countdown:this.countdown,round:active?frame(this.round,[],undefined,this.stage==='countdown'):undefined});
+      countdown:this.countdown,round:active?frame(this.round,[],undefined,this.stage==='countdown'):undefined};
+  }
+  announce() {
+    this.revision++;
+    this.broadcast(this.roomView());
   }
   syncSeats(replacedHost=false) {
     const previous=this.host;
@@ -227,6 +230,11 @@ class Room {
       return this.finish(scores,now);
     }
     if(type==='input') return RoundSync.input(this,i,message,now);
+    // A repeated Next can mean the result changed but its reply was lost.
+    // Confirm the current board for this seat without advancing or broadcasting.
+    if(type==='next' && Number.isSafeInteger(message.run) && message.run>0 && message.run<=this.run &&
+       (i!==this.host || this.stage!=='result' || message.run!==this.run))
+      return client.send(RoundSync.encoder(this.roomView(),this.round)(i));
     if(type==='ready' && this.stage==='brief' && message.run===this.run) {
       if(this.ready[i]) return;
       this.ready[i]=true;

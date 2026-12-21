@@ -325,7 +325,34 @@ def match(browser, url, shots, server=False):
             assert player.locator(".standing .prize small").all_inner_texts()==["共 4 粒","共 4 粒","共 2 粒","共 2 粒"]
             fits(player)
         snapshot(host,"online-result")
+        # Pause delivery of a real replacement welcome while the server
+        # retires the original host socket. Click only once in that window.
+        host.evaluate("""() => {
+            const seat=testSeat;
+            seat.connect(true);
+            const socket=seat.pending,receive=socket.onmessage,queued=[];
+            let hold=true;
+            window.resumeNextSocket=()=>{
+                hold=false;
+                for(const event of queued.splice(0)) socket.onmessage(event);
+            };
+            socket.onmessage=event=>{
+                if(hold) {
+                    queued.push(event);
+                    if(JSON.parse(event.data).type==='welcome') window.nextWelcomeHeld=true;
+                    return;
+                }
+                const packet=JSON.parse(event.data);
+                if(packet.type==='room' && packet.stage==='final' && !window.nextReplyLost)
+                    window.nextReplyLost=true;
+                else receive(event);
+            };
+        }""")
+        host.wait_for_function("() => window.nextWelcomeHeld && testSeat.socket.readyState===WebSocket.CLOSED",
+                               timeout=6000)
         click(host,"next-room")
+        host.evaluate("resumeNextSocket()")
+        host.wait_for_function("() => window.nextReplyLost && testSeat.room?.stage==='final'")
         for player in players:
             wait(player,".panel-final")
             assert player.locator(".winner").count()==2
