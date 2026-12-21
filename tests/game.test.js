@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {catalog, create, step, playlist, awards, ranks, addScores, LEFT:L, RIGHT:R, ACTION:A, FPS} = require('../src/game.js');
+const {catalog, create, step, playlist, rounds, awards, ranks, addScores, LEFT:L, RIGHT:R, ACTION:A, FPS} = require('../src/game.js');
 const {Hub, lookup} = require('../src/input.js');
 
 function tick(s,key=0,pressed=key) {
@@ -10,14 +10,20 @@ function skip(s,seconds) {
   for(let i=0;i<Math.round(seconds*FPS);i++) step(s);
 }
 
-test('a party is a seeded draw without replacements',()=>{
-  assert.equal(catalog.length,15);
-  for(let i=0;i<50;i++) {
-    const ids=playlist(15,i);
-    assert.equal(new Set(ids).size,15);
-    assert.deepEqual(ids.slice(0,3),playlist(3,i));
-    assert.ok(ids.every(id=>catalog.some(g=>g.id===id)));
+test('3, 5, 9, 15 and 18 game parties draw from the same 18 distinct IDs',()=>{
+  const ids=['shells','buns','lights','hurdles','balloons','flight','memory','math','music',
+    'parcel','treasure','fishing','dragon','hoops','orders','quizZh','quizEn','quizFacts'];
+  assert.deepEqual(catalog.map(g=>g.id),ids);
+  assert.deepEqual(rounds,[3,5,9,15,18]);
+  const seenInShort=new Set();
+  for(let seed=0;seed<50;seed++) {
+    const full=playlist(18,seed);
+    assert.deepEqual(new Set(full),new Set(ids));
+    assert.equal(full.length,18);
+    for(const count of rounds) assert.deepEqual(playlist(count,seed),full.slice(0,count));
+    for(const id of playlist(15,seed)) seenInShort.add(id);
   }
+  assert.deepEqual(seenInShort,new Set(ids));
 });
 test('equal scores share a place and the award, including a three-way tie',()=>{
   assert.deepEqual(ranks([5,3,4,2]),[1,3,2,4]);
@@ -44,7 +50,7 @@ for (const g of catalog) {
       assert.equal(s.done,true);
       assert.equal(s.remaining,0);
       if(g.bombs) assert.equal(s.index+1,g.bombs);
-      else if(g.sets) assert.equal(s.tick+(s.skipped||0),duration);
+      else if(g.sets || g.quiz) assert.equal(s.tick+(s.skipped||0),duration);
       else assert.equal(s.tick,duration);
       const endedAt=s.tick;
       const scores=s.players.map(q=>q.score);

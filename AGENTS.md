@@ -6,7 +6,7 @@ Use Cantonese in Traditional Chinese for conversations and game text. Write proj
 
 - Open `index.html` directly. Preserve file-URL support and offline play. Use local assets and browser APIs.
 - Keep simulation code independent of the DOM. Use a seeded random source for game events so that tests can replay a round.
-- Keep one human player per device in all 15 games. Test solo play against three computers and online rooms for two to four players on separate devices. Check keyboard, gamepad and touch controls. Keep the menus usable with the keyboard alone.
+- Keep one human player per device in all 18 games. Test solo play against three computers and online rooms for two to four players on separate devices. Check keyboard, gamepad and touch controls. Keep the menus usable with the keyboard alone.
 - Install dependencies with `npm ci`. Run `node --test` and `node tools/build.mjs` after changes. Run the browser checks in the README when changing play or controls.
 - For phone controls, run `tests/touch_play.py` offline and `tests/online_touch.py` against the room server. Preserve independent touches and keep visual movement between network updates separate from game rules.
 - Bind inputs to the assigned WebSocket or WebRTC channel. Keep private keys and peer descriptions out of links, logs and public room state. Run `tests/direct_play.py` and `tests/online_smoke.py` against `npm start` for network changes. Repeat the smoke test with `--server`. Use `tests/online_moves.py` for the beach, lights and memory, and `tests/online_party.py` for connection lifetime or scoring changes.

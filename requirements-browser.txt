@@ -1,0 +1,9 @@
+# Browser tests and tools/share_qr.py on CPython 3.13 and 3.14.
+playwright==1.66.1
+qrcode[pil]==8.3.1
+zxing-cpp==3.2.2
+Pillow==13.0.0
+
+# Dependencies of Playwright and qrcode, respectively.
+greenlet==3.5.6
+colorama==0.4.6; sys_platform == "win32"

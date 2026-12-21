@@ -40,6 +40,9 @@ function signal(room,from,m) {
     if(typeof candidate!=='string' || candidate.length>768 ||
        !candidate.startsWith('candidate:') || /[\r\n]/.test(candidate)) return;
     out.candidate=candidate;
+  } else if(kind==='failed') {
+    // Let only the host resolve a failure against its current negotiation.
+    if(from===room.host) return;
   } else {
     if(kind!==(from===room.host?'offer':'answer') || typeof sdp!=='string' ||
        sdp.length>8192 || !sdp.startsWith('v=0') || !/^m=application /m.test(sdp) ||
@@ -83,8 +86,8 @@ class Room {
       (s.link==='unsupported' || (i!==this.host && s.link!=='ready')));
   }
   broadcast(data,optional=false) {
-    const packet=JSON.stringify(data);
-    for(const slot of this.slots) slot?.client?.send(packet,optional);
+    const encode=RoundSync.encoder(data,this.round);
+    for(const [i,slot] of this.slots.entries()) slot?.client?.send(encode(i),optional);
   }
   announce() {
     this.revision++;
@@ -97,7 +100,7 @@ class Room {
       links:direct?this.slots.map((s,i)=>!this.present(s)?null:i===this.host && s.link!=='unsupported'?'ready':s.link):undefined,
       members,assisted:this.assisted,partyAssisted:this.partyAssisted,ready:this.ready,options:this.options,run:this.run,turn:this.turn,
       total:this.games.length,game:this.games[this.turn],scores:this.scores,stars:this.stars,
-      countdown:this.countdown,round:active?frame(this.round):undefined});
+      countdown:this.countdown,round:active?frame(this.round,[],undefined,this.stage==='countdown'):undefined});
   }
   syncSeats(replacedHost=false) {
     const previous=this.host;
@@ -259,7 +262,7 @@ class Room {
     if(!m) return;
     if(m.type==='play') this.announce();
     else if(m.type==='finish') this.finish(m.scores,now);
-    else this.broadcast(m,m.type==='frame');
+    else this.broadcast(m,m.optional);
   }
   finish(scores,now) {
     this.scores=scores;
@@ -289,6 +292,12 @@ class Room {
     if(room.round) {
       const r=room.round;
       r.game=catalog.find(g=>g.id===r.id);
+      if(r.game.quiz && room.stage==='play') {
+        // Worker replacement disconnects the saved live clients together.
+        // Give those seats the usual control-free rejoin window.
+        for(const [i,slot] of room.slots.entries()) if(slot && !state.slots[i].expires)
+          slot.resumeByTick=r.tick+RoundSync.RECONNECT_TICKS;
+      }
       // A renewal can pick up a checkpoint from the previous deployment.
       // Preserve scores and the holder, discard the former fixed fuse.
       if(r.game.bombs && r.phaseTick===undefined) {

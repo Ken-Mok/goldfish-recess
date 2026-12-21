@@ -1,4 +1,4 @@
-"""Score in all 15 practice rounds and try the beach on a touch screen.
+"""Score in all 18 practice rounds and try the beach on a touch screen.
 
 The driver only uses cues shown on the board. In particular, it remembers
 displayed symbols and computes the two sums from their printed expressions.
@@ -8,10 +8,12 @@ import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from browser_smoke import make_page, mute, click, fits, stick_point
+from quiz_play import play_quiz
 
 
-def playthrough(browser, shots=None):
-    page,errors=make_page(browser,"index.html",390,844,touch=True)
+def playthrough(browser, shots=None, bundle=False):
+    file="dist/goldfish-recess.html" if bundle else "index.html"
+    page,errors=make_page(browser,file,390,844,touch=True)
     mute(page)
     page.add_script_tag(content=Path(__file__).with_name("player.js").read_text())
     page.evaluate("""() => {
@@ -41,13 +43,24 @@ def playthrough(browser, shots=None):
     click(page,"solo")
     click(page,"practice")
     games=page.evaluate("Recess.catalog.map(g=>g.id)")
-    assert len(games)==15
+    assert len(games)==18
     if shots:
         shots.mkdir(exist_ok=True, parents=True)
+    scores_by_game={}
     for g in games:
         click(page,"choose",f'[data-id="{g}"]')
         fits(page)
         assert page.locator(".panel-brief kbd:visible").count()==0,g
+        if g.startswith("quiz"):
+            score, prompts = play_quiz(page, g, touch=True)
+            assert score>0 and len(prompts)==10 and not errors
+            scores_by_game[g]=score
+            if g=="quizFacts":
+                facts_prompts=prompts
+            fits(page)
+            print(g, score, "points in ten visible questions", flush=True)
+            click(page,"pick")
+            continue
         click(page,"launch")
         page.evaluate("advance(2300);actFor(3200)")
         fits(page)
@@ -66,14 +79,23 @@ def playthrough(browser, shots=None):
         scores=page.evaluate("board.players.map(p=>p.score)")
         print(g,scores,flush=True)
         assert scores[0]>0,g
+        scores_by_game[g]=scores[0]
         assert page.locator(".panel-result").is_visible()
         if g=="memory":
             assert scores[0]==33
         if g=="math":
             assert scores[0]>=8
         click(page,"pick")
+    click(page,"choose",'[data-id="quizFacts"]')
+    page.evaluate("Math.random=()=>71/4294967296")
+    replayed, prompts=play_quiz(page,"quizFacts",touch=True)
+    assert prompts!=facts_prompts
+    scores_by_game["quizFacts"]=max(replayed,scores_by_game["quizFacts"])
+    book=page.evaluate("JSON.parse(localStorage.getItem('goldfish-recess.v1'))")
+    assert book["scores"]==scores_by_game and book["played"]==book["won"]==0
     assert not errors,errors
     page.context.close()
+    print(file,"18 practices and a Facts replay saved their own bests without a party total",flush=True)
 
 
 def beach_touch(browser):
@@ -126,6 +148,7 @@ def beach_touch(browser):
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--webkit",action="store_true")
+    parser.add_argument("--bundle",action="store_true",help="Play all rounds from the standalone build")
     args=parser.parse_args()
     with sync_playwright() as pw:
         if args.webkit:
@@ -134,7 +157,7 @@ if __name__=="__main__":
             browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         try:
             path=os.environ.get("PLAY_SHOTS")
-            playthrough(browser,Path(path) if path else None)
+            playthrough(browser,Path(path) if path else None,args.bundle)
             beach_touch(browser)
         finally:
             browser.close()

@@ -8,15 +8,20 @@
   const campus=new Scenery.Home($('campus'));
   const title=new Pixels.Pen($('title-art'));
   const hub=new Controls.Hub(controlChanged);
+  const scoreSpeech=scoreAnnouncements($('score-announcer'));
   const padKeys=[];
   const contacts=new Map();
-  function clearControls() {
+  function clearControls(waitForPad=false) {
     for(const touch of contacts.values()) if(touch.stick) drawStick(touch.el,null);
-    contacts.clear();hub.clear();
+    contacts.clear();hub.clear(waitForPad);
     for(const {el} of padKeys) el.classList.remove('held');
   }
   function controlChanged() {
     if(!isInGame()) return;
+    if(round.game.quiz) {
+      if(net && stage==='play') net.quizControl(hub.scanQuiz());
+      return;
+    }
     const held=hub.held(round.game.steer);
     for(const {el,bit} of padKeys) el.classList.toggle('held',!!(held&bit));
     // A guest can turn or fire between two display frames. Send the edge
@@ -24,6 +29,7 @@
     if(net && stage==='play') net.control(readInput(),performance.now());
   }
   function readInput() {
+    if(round.game.quiz) return hub.scanQuiz();
     return hub.scan(round.id==='memory' && round.phase==='play',round.game.steer);
   }
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -44,10 +50,7 @@
   // Solo Traffic Lights also offers a draggable joystick on desktop and hybrid devices.
   const overlayPad=game=>touch.matches || (!net && game.id==='lights');
   function instructions(game) {
-    if(!overlayPad(game)) return game;
-    const guide=Phone.instructions(game);
-    if(!touch.matches && game.id==='lights') guide.rule+='金幣 1 分，大金幣 3 分。';
-    return guide;
+    return overlayPad(game)?Phone.instructions(game):game;
   }
   // Solo always controls the first seat. A room assigns a seat to this device.
   const mySeat=()=>net?.seat??0;
@@ -137,7 +140,7 @@
     const code=Online.invited();
     // Old QR codes ended in #online. They now open the same title screen.
     if(location.hash==='#online' || (code && !Online.valid(code))) Online.setHash();
-    stage='home';lastPaint=-1;
+    stage='home';lastPaint=-1;scoreSpeech.reset();
     clearControls(); match.hidden=shade.hidden=true;
     $('tools').hidden=home.hidden=false;
     match.replaceChildren();dialog.replaceChildren();
@@ -150,7 +153,11 @@
     focus($('main-menu').firstElementChild);
   }
   function panel(type,heading,content,{back='',start='',wide=false,over=false}={}) {
-    stage=type;lastPaint=-1;clearControls();
+    stage=type;lastPaint=-1;scoreSpeech.reset();clearControls();
+    if(!over && round?.game.quiz && renderer) {
+      renderer.draw(null);
+      if(net) round=null;
+    }
     $('tools').hidden=home.hidden=true;
     match.hidden=!over; match.inert=over;
     shade.hidden=false;shade.classList.toggle('over-game',over);
@@ -184,7 +191,7 @@
   function gameTiles(pick) {
     return '<div class="games-grid">'+catalog.map(g=>{
       const el=pick?'button':'div';
-      return '<'+el+' class="tile" '+(pick?'type="button" data-act="choose" data-id="'+g.id+'"':'')+'>'+
+      return '<'+el+' class="tile" data-id="'+g.id+'" '+(g.theme?'data-theme="'+g.theme+'" ':'')+(pick?'type="button" data-act="choose"':'')+'>'+
         icon(g.icon)+'<span>'+g.title+'</span>'+(!pick?'<small>'+(book.scores[g.id]===undefined?'未有紀錄':book.scores[g.id]+' 分')+'</small>':'')+'</'+el+'>';
     }).join('')+'</div>';
   }
@@ -196,8 +203,9 @@
       gameTiles(false)+'<p class="subtle">'+(storageOK?'呢部機會記低你每關嘅最高分。':'瀏覽器未能儲存，今次關閉遊戲後紀錄會消失。')+'</p>',
       {back:'home',wide:true});
   }
-  function keyGuide(mask=Recess.LEFT|Recess.RIGHT|Recess.UP|Recess.DOWN|Recess.ACTION|Recess.TRICK) {
+  function keyGuide(mask=Recess.LEFT|Recess.RIGHT|Recess.UP|Recess.DOWN|Recess.ACTION|Recess.TRICK,quiz=false) {
     if(touch.matches) return '';
+    if(quiz) return '<p class="subtle">鍵盤：A／←、空白、D／→　手掣：←、A 掣、→</p>';
     const bits=Controls.layout(mask),keys=Controls.labels;
     const seat='<b>'+(mySeat()+1)+'P</b>';
     if(mask&Recess.DOWN) {
@@ -254,16 +262,18 @@
     if(g.keys&Recess.ACTION) keys.push('★ '+g.action);
     panel('brief',heading,'<div class="intro-heading">'+icon(g.icon)+'<h3>'+g.title+'</h3></div>'+
       '<div class="brief-rules"><p>'+g.rule+'</p><p>'+g.tip+'</p>'+prankGuide(g)+'</div>'+
-      (overlayPad(g)?Phone.preference(g,leftHand):'<div class="instructions">'+keys.join('　·　')+'</div>')+keyGuide(g.keys)+
+      (overlayPad(g)?Phone.preference(g,leftHand):g.quiz?'':'<div class="instructions">'+keys.join('　·　')+'</div>')+keyGuide(g.keys,g.quiz)+
       (info?'<p class="ready-line" role="status">'+(info.rematch?'房主斷咗線，今關重玩，保留之前嘅星星。<br>':'')+
         '<span>'+status+'</span></p>':
-      touch.matches?'<p class="subtle">'+(g.glide?'向上推唔會升，想再飛高就再撳。':
+      touch.matches?'<p class="subtle">'+(g.glide?'可以一路推搖桿，一路撳「飛高」。':
         g.steer?'輕推慢行，推盡全速，放手就停。':'金黃色「你」就係自己。')+'</p>':
-      '<p class="subtle">亦可以用 '+(g.keys&Recess.UP?'方向鍵同空白鍵':g.keys&Recess.DOWN?'← ↓ → 同空白鍵':'← → 同空白鍵')+(g.prank?(g.keys&Recess.DOWN?'，E 整蠱／擋招':'，↓ 整蠱／擋招'):'')+'</p>')+
+      g.quiz?'':'<p class="subtle">亦可以用 '+(g.keys&Recess.UP?'方向鍵同空白鍵':g.keys&Recess.DOWN?'← ↓ → 同空白鍵':'← → 同空白鍵')+(g.prank?(g.keys&Recess.DOWN?'，E 整蠱／擋招':'，↓ 整蠱／擋招'):'')+'</p>')+
       '<div class="actions">'+cta+'</div>',
       {back:net?'exit-room':'return-brief',start:help?.actions?'.actions button:enabled':''});
   }
   function pad(i,g,overlay) {
+    if(g.quiz) return '<div class="pad quiz-pad seat-'+i+'">'+[Recess.LEFT,Recess.ACTION,Recess.RIGHT].map((bit,j)=>
+      '<button type="button" class="pad-key" data-bit="'+bit+'" aria-label="揀 '+['A','B','C'][j]+'">'+['A','B','C'][j]+'</button>').join('')+'</div>';
     const map=Controls.labels;
     const analog=overlay && g.steer;
     const answers=overlay && Phone.answers(g);
@@ -289,34 +299,57 @@
   }
   function showField() {
     const g=round.game;
-    const overlay=overlayPad(g);
-    elapsed=0;carry=0;clearControls();stage='countdown';
+    const overlay=overlayPad(g) && !g.quiz;
+    hub.quiz=!!g.quiz;
+    elapsed=0;carry=0;clearControls(g.quiz);stage='countdown';
+    scoreSpeech.reset(round.players[mySeat()].score);
     shade.hidden=home.hidden=$('tools').hidden=true;
     match.inert=false;match.hidden=false;
     const moveHint=g.keys&Recess.UP?(overlay?'360° 搖桿':'上下左右')+'　':g.keys&Recess.DOWN?g.moveLabel+'　':g.keys&Recess.LEFT?'左右 ＋ ':'';
     const hint=moveHint+'★ '+g.action+(g.prank?'　整 · '+g.prank.name:'');
-    const clock=g.bombs || g.sets?'<div class="timer '+(g.bombs?'bombs':'sets')+'"><span>'+(g.bombs?'炸彈':'組別')+'</span><strong id="time">'+(round.index+1)+'/'+(g.bombs||g.sets)+'</strong></div>':
+    const clock=g.quiz?'<div class="timer"><strong id="time">等緊</strong></div>':g.bombs || g.sets?'<div class="timer '+(g.bombs?'bombs':'sets')+'"><span>'+(g.bombs?'炸彈':'組別')+'</span><strong id="time">'+(round.index+1)+'/'+(g.bombs||g.sets)+'</strong></div>':
       '<div class="timer"><span>時間</span><strong id="time">'+Math.ceil(g.seconds)+'</strong></div>';
     const players=round.players.map((p,i)=>'<div class="score seat-'+i+(mySeat()===i?' mine':'')+'">'+avatar(i)+
       '<div><span id="tag-'+i+'">'+scoreTag(p)+'</span><strong id="score-'+i+'">0</strong></div></div>').join('');
-    match.innerHTML='<div class="console'+(overlay?' touch-console personal':'')+'">'+
+    match.innerHTML='<div class="console'+(g.quiz?' quiz-console':overlay?' touch-console personal':'')+'"'+(g.theme?' data-theme="'+g.theme+'"':'')+'>'+
       '<div class="match-tools"><div class="caption">'+icon(g.icon)+'<h2>'+g.title+'</h2><span>'+(isPractice?'練習':(turn+1)+' / '+(net?net.room.total:series.length))+'</span></div>'+
       '<div class="utilities"><button type="button" id="game-sound" class="utility" data-act="sound" aria-label="靜音"></button>'+
       '<button type="button" class="utility" id="pause" data-act="pause" aria-label="'+(net?'離開房間':'暫停')+'">'+icon(net?'back':'pause')+'</button></div></div>'+
       '<div class="screen"><div class="score-strip">'+players+clock+'</div>'+
-      '<div class="field"><canvas id="field" width="384" height="216" role="img" aria-label="'+g.title+'遊戲畫面"></canvas><div id="count" role="status">3</div></div>'+
-      (overlay?Phone.markup(g):'')+'</div>'+
+      '<div class="field">'+(g.quiz?'<div id="field" class="quiz-board"></div>':
+        '<canvas id="field" width="384" height="216" role="img" aria-label="'+g.title+'遊戲畫面"></canvas>')+'<div id="count" role="status">3</div>'+
+      (net?.direct?'<div id="host-status" role="status" hidden></div>':'')+'</div>'+
+      (g.quiz?'<div class="quiz-guide"></div>':overlay?Phone.markup(g):'')+'</div>'+
       '<div class="playbar'+(overlay?' overlay':g.keys&Recess.DOWN?' beach-bar':'')+'">'+
-      (overlay?'':'<div class="play-hint">'+hint+'</div>')+'<div id="pads" class="pads">'+pad(mySeat(),g,overlay)+'</div></div></div>';
+      (overlay||g.quiz?'':'<div class="play-hint">'+hint+'</div>')+'<div id="pads" class="pads">'+pad(mySeat(),g,overlay)+'</div></div></div>';
     padKeys.length=0;
     for(const el of match.querySelectorAll('[data-bit]')) padKeys.push({el,bit:Number(el.dataset.bit)});
     decorate(match);soundIcon();
     phoneGuide=overlay?Phone.attach(match,mySeat(),leftHand):null;
     phoneGuide?.(round);
-    renderer=new Arena.Screen($('field'),round,settings.order,mySeat());
-    renderer.draw(round);
+    renderer=g.quiz?quizBoard($('field'),$('time'),g,mySeat()):new Arena.Screen($('field'),round,settings.order,mySeat());
+    drawBoard();
     $('announcer').textContent=g.title+'。'+instructions(g).rule;
     if(!net) Sound.effect('count');
+  }
+  function drawBoard() {
+    const view=round.game.quiz?(net?round.quiz:RoundSync.frame(round,[],undefined,stage==='countdown').quiz):round;
+    renderer.draw(view);
+  }
+  function updateScoreSpeech(now) {
+    const p=round.players[mySeat()];
+    const room=net?.room;
+    if(document.hidden || (net && (!room || room.paused || net.direct?.waiting(now)))) {
+      scoreSpeech.reset(p.score);
+      return;
+    }
+    const chalk=round.game.quiz || round.id==='memory' || round.id==='math';
+    const lights=round.id==='lights' && round.phase!=='green';
+    const beach=round.id==='shells' && ((round.tide && round.tick<=round.tide.crest) ||
+      round.throws.some(ball=>ball.to===p.i));
+    const ending=Number.isFinite(round.remaining) && round.remaining<=1.5;
+    const phase=round.quiz?.phase??round.phase;
+    scoreSpeech.update(p.score,now,p.incoming || lights || beach || ending || (chalk && phase!=='reveal'));
   }
   function scoreTag(p) {
     return (p.i+1)+'P'+(mySeat()===p.i?' 你':p.cpu?' 電腦':'');
@@ -348,12 +381,16 @@
   function paintStatus() {
     const count=round.game.bombs||round.game.sets;
     const label=count?(round.index+1)+'/'+count:String(Math.ceil(round.remaining));
-    if($('time').textContent!==label) {
+    if(!round.game.quiz && $('time').textContent!==label) {
       $('time').textContent=label;$('time').parentNode.classList.toggle('low',!count && round.remaining<=5);
     }
     for(const p of round.players) {
       const el=$('score-'+p.i);
       if(el.textContent!==String(p.score)) el.textContent=p.score;
+      if(round.game.quiz) {
+        const tag=$('tag-'+p.i),label=scoreTag(p);
+        if(tag.textContent!==label) tag.textContent=label;
+      }
       if(round.game.prank) prankStatus(p);
       if(round.id==='shells' && p.i===mySeat()) {
         const key=$('pads').querySelector('.seat-'+p.i+' .action-key');
@@ -385,11 +422,12 @@
   }
   function paused() {
     const g=instructions(round.game);
-    panel('paused','暫停中','<div class="copy"><p>'+g.rule+'</p><p>'+g.tip+'</p>'+prankGuide(g)+'</div>'+keyGuide(g.keys)+
+    panel('paused','暫停中','<div class="copy"><p>'+g.rule+'</p><p>'+g.tip+'</p>'+prankGuide(g)+'</div>'+keyGuide(g.keys,g.quiz)+
       '<div class="actions">'+button('resume','繼續玩','primary','start')+button('leave','離開比賽')+'</div>',{over:true});
   }
   function resume() {
-    clearControls();stage=wasPlaying;match.inert=false;shade.hidden=true;carry=0;
+    clearControls(round.game.quiz);stage=wasPlaying;match.inert=false;shade.hidden=true;carry=0;
+    scoreSpeech.reset(round.players[mySeat()].score);
     lastFrame=performance.now();Sound.effect('go');
   }
   function confirmLeave() {
@@ -416,7 +454,7 @@
     const next=isPractice?button('launch','再玩一次','primary','start')+button('pick','揀另一關'):
       button(end?'final':'next',text,'primary','start');
     panel('result',isPractice?'練習成績':'第 '+(turn+1)+' 關成績',
-      '<div class="intro-heading small">'+icon(round.game.icon)+'<h3>'+round.game.title+'</h3></div>'+
+      '<div class="intro-heading small'+(round.game.quiz?' quiz-result-title':'')+'">'+icon(round.game.icon)+'<h3>'+round.game.title+'</h3></div>'+
       lines+'<div class="actions">'+next+'</div>'+(isPractice?'<button class="text-btn" data-act="home">返回主選單</button>':''));
     $('announcer').textContent=round.game.title+'完成。'+scores.map((n,i)=>(i+1)+'P '+n+' 分').join('，');
   }
@@ -505,23 +543,42 @@
       const reset=!isInGame() || old?.run!==info.run;
       networkFrame(info.round);
       if(reset) showField();
-      if(stage==='countdown' && info.stage==='play') hub.scan();
+      if(info.paused || old?.paused || (!reset && info.epoch!==old?.epoch)) {
+        clearControls(true);scoreSpeech.reset(round.players[mySeat()].score);
+      }
+      if(stage==='countdown' && info.stage==='play') {
+        if(round.game.quiz) clearControls(true);else hub.scan();
+      }
       stage=info.stage;
       for(const p of round.players) $('tag-'+p.i).textContent=scoreTag(p);
       $('count').hidden=stage==='play';
-      if(stage==='countdown') networkCount(info.countdown);
+      if(stage==='countdown') networkCount(info.countdown,reset);
+      if(net.direct) {
+        $('pads').inert=info.paused;
+        hostStatus(performance.now());
+      }
       return;
     }
     if(info.stage==='result') onlineResult(info);
     else if(info.stage==='final') finalResults();
   }
-  function networkCount(ticks) {
+  function hostStatus(now) {
+    const status=$('host-status');
+    const text=net.room.paused?'房主暫時離開，遊戲暫停緊':
+      net.direct.waiting(now)?'等緊房主傳送最新畫面…':'';
+    if(status.textContent!==text) {
+      status.hidden=!text;
+      status.textContent=text;
+    }
+  }
+  function networkCount(ticks,initial=false) {
     if(stage!=='countdown') return;
     const text=ticks>96?'3':ticks>56?'2':ticks>17?'1':'開始！';
+    if(!net.room.paused && (initial || $('count').textContent!==text)) Sound.effect(ticks>17?'count':'start');
     $('count').textContent=text;
-    Sound.effect(ticks>17?'count':'start');
   }
   function networkFrame(state) {
+    if(state.quiz?.phase==='answer' && round?.quiz?.index!==state.quiz.index) clearControls(true);
     round=state;round.game=catalog.find(g=>g.id===state.id);
     dirty=true;
     const sounds=state.signals.filter(s=>s.seat===undefined || s.seat===net.seat);
@@ -553,17 +610,18 @@
     }
     const next=host===net.seat?button('next-room',end?'睇總成績':'下一關','primary','start'):'<p class="waiting">等房主繼續…</p>';
     panel('result','第 '+(turn+1)+' 關成績',
-      '<div class="intro-heading small">'+icon(g.icon)+'<h3>'+g.title+'</h3></div>'+standings(scores,false)+
+      '<div class="intro-heading small'+(g.quiz?' quiz-result-title':'')+'">'+icon(g.icon)+'<h3>'+g.title+'</h3></div>'+standings(scores,false)+
       '<div class="actions">'+next+'</div>',{back:'exit-room'});
   }
   function updateOnline(now) {
+    if(net.direct) hostStatus(now);
     // Refresh a held direction after a countdown or a socket handoff.
     const held=hub.held(round.game.steer);
-    if(stage==='play') net.control({held,pressed:0,stick:hub.stick},now);
+    if(stage==='play' && !round.game.quiz) net.control({held,pressed:0,stick:hub.stick},now);
     if(dirty) {
-      renderer.draw(round);paintStatus();dirty=false;
+      drawBoard();paintStatus();dirty=false;
       const remote=net.mode==='server' || net.seat!==net.room.host;
-      moveAt=remote && stage==='play' && round.game.steer?now+1000/Recess.FPS-1:Infinity;
+      moveAt=remote && stage==='play' && !net.room.paused && round.game.steer?now+1000/Recess.FPS-1:Infinity;
     } else if(now>=moveAt) {
       // Fill a single gap, never keep walking through a network stall.
       const view=now-moveAt<1000/Recess.FPS?Recess.motionView(round,net.seat,held,hub.stick):null;
@@ -659,16 +717,24 @@
       target?.click();return;
     }
     if(!buttons.length) return;
+    if(stage==='records' && (code==='ArrowDown'||code==='ArrowUp')) {
+      dialog.scrollTop+=(code==='ArrowDown'?1:-1)*dialog.clientHeight*.6;
+      return;
+    }
     const forward=code==='ArrowRight'||code==='ArrowDown';
     if(i<0) {
       const fallback=scope.querySelector('.primary')||scope.querySelector('.tile')||buttons[0];
       i=buttons.indexOf(fallback);
     }
-    const grid=scope.querySelector('.games-grid');
-    const columns=grid?getComputedStyle(grid).gridTemplateColumns.split(' ').length:1;
-    const step=stage==='pick' && (code==='ArrowDown'||code==='ArrowUp') && i>0?columns:1;
-    let j=(i+(forward?step:-step)+buttons.length)%buttons.length;
-    if(stage==='pick' && i>0 && step>1) j=1+(i-1+(forward?step:catalog.length-step))%catalog.length;
+    let j=(i+(forward?1:-1)+buttons.length)%buttons.length;
+    const grid=stage==='pick' && selected?.closest('.games-grid');
+    if(grid && (code==='ArrowDown'||code==='ArrowUp')) {
+      const tiles=Array.from(grid.querySelectorAll('button'));
+      const columns=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+      const column=tiles.filter((_,n)=>n%columns===tiles.indexOf(selected)%columns);
+      const row=column.indexOf(selected);
+      j=buttons.indexOf(column[(row+(forward?1:-1)+column.length)%column.length]);
+    }
     focus(buttons[j]);Sound.effect('move');
   }
   document.addEventListener('keydown',e=>{
@@ -695,7 +761,7 @@
       const command=Controls.lookup(e.code,round.game.keys);
       if(command) {
         e.preventDefault();
-        if(!e.repeat) hub.set(e.code,command);
+        if(!e.repeat && !net?.room?.paused) hub.set(e.code,command);
         return;
       }
     }
@@ -716,6 +782,12 @@
     unlockSound(e);
     const el=e.target.closest('button[data-act]');
     if(el && !el.disabled) act(el.dataset.act,el);
+    // Keyboard and assistive activation produce a click without a pointer edge.
+    const choice=e.detail===0 && isInGame() && round.game.quiz && e.target.closest('.quiz-pad [data-bit]');
+    if(choice) {
+      hub.set('quiz-activate',Number(choice.dataset.bit));
+      hub.release('quiz-activate');
+    }
   });
   function drawStick(el,stick) {
     const [x,y]=stick||[0,0];
@@ -799,7 +871,7 @@
     else if(isInGame()) pause();
   }
   window.addEventListener('hashchange',routeInvitation);
-  window.addEventListener('pagehide',()=>net?.release());
+  window.addEventListener('pagehide',()=>{scoreSpeech.reset();net?.release();});
   window.addEventListener('pageshow',event=>{
     Sound.restore();
     if(event.persisted && net) net.connect();
@@ -807,8 +879,11 @@
   window.addEventListener('focus',Sound.restore);
   window.addEventListener('blur',blur);
   document.addEventListener('visibilitychange',()=>{
+    scoreSpeech.reset();
+    // A guest sends its release while the link still accepts input.
     if(document.hidden) blur();
     else Sound.restore();
+    net?.direct?.visibility(document.hidden);
   });
   function updateGame(dt) {
     if(stage==='countdown') {
@@ -816,7 +891,9 @@
       const n=3-Math.floor(elapsed/.66);
       if(elapsed>=2.26) {
         // Preserve held directions but discard early taps before the first cue.
-        hub.scan();stage='play';$('count').hidden=true;
+        if(round.game.quiz) clearControls(true);else hub.scan();
+        stage='play';$('count').hidden=true;
+        if(round.game.quiz) drawBoard();
       } else if(n<=0) {
         if($('count').textContent!=='開始！') {
           $('count').textContent='開始！';Sound.effect('start');
@@ -837,12 +914,12 @@
       Sound.announce(round.signals,1);
       if(round.done) break;
     }
-    renderer.draw(round);paintStatus();
+    drawBoard();paintStatus();
     if(round.done) finishRound();
   }
   function frame(now) {
     const dt=Math.min(.12,Math.max(0,(now-lastFrame)/1000));lastFrame=now;
-    const connected=hub.gamepad(isInGame(),gamepadMenu,round?.game.keys);
+    const connected=hub.gamepad(isInGame(),gamepadMenu,net?.room?.paused?0:round?.game.keys);
     if(connected!==hasGamepad) {hasGamepad=connected;helpLine();}
     const celebrating=stage==='final' && now<celebrateUntil && !reduced.matches;
     if(lastPaint<0 || ((stage==='home'||celebrating) && !reduced.matches && now-lastPaint>=1000/24)) {
@@ -853,7 +930,8 @@
       lastPaint=now;
     }
     if(isInGame()) {if(net) updateOnline(now);else updateGame(dt);}
-    const quiet=document.hidden || ['paused','leave','countdown'].includes(stage);
+    if(stage==='play') updateScoreSpeech(now);
+    const quiet=document.hidden || net?.room?.paused || ['paused','leave','countdown'].includes(stage);
     Sound.music(quiet?'':stage==='play'?(['memory','music','lights'].includes(round.id)?'':'play'):'menu');
     requestAnimationFrame(frame);
   }

@@ -1,5 +1,5 @@
-# Game vocabulary
+# Game vocabulary and decisions
 
-Read the root [CONTEXT.md](../../CONTEXT.md) before changing play or scoring. If a relevant decision exists in `docs/adr/`, read it as well.
+Read the [root glossary](../../CONTEXT.md) before changing play or scoring. Use its terms in tests and tickets, and update definitions when the rules change.
 
-Keep shared terms in the root glossary and use them in tests and tickets. Update definitions when the rules change. Flag conflicts with recorded decisions before replacing them.
+Check the [decision index](../adr/README.md) for choices that affect your work. Record durable decisions in that directory and flag conflicts with accepted decisions before replacing them. Use the [Vercel operations guide](../vercel.md#what-runs-where) for deployment and room transport details.

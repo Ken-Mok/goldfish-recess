@@ -8,43 +8,42 @@ const Recess = (() => {
   const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
   const makeYard=typeof module==='undefined'?schoolYard:require('./yard.js');
   const yard=makeYard({LEFT,RIGHT,UP,DOWN,ACTION,DT,clamp});
+  const traffic={coin:1,bigCoin:3,penalty:3};
+  const rings={white:2,gold:5,boostTicks:3*FPS};
+  const memorySets=[3,4,5,5,6].map(n=>({size:n,show:n*.6+.4,play:n*.62+1.2}));
+  const memoryReveal=1.35,perfectBonus=2,mathQuestions=10;
   const catalog=[
     {id:'shells', title:'搶灘執貝殼', icon:'shell', seconds:36, keys:LEFT|RIGHT|UP|DOWN|ACTION,steer:LEFT|RIGHT|UP|DOWN,
-      moveLabel:'上下左右走',action:'掟波／吹泡泡',rule:'行埋去執貝殼，粉紅加 1 分，金色加 3 分。執到波撳 ★ 掟最近嘅對手，空手就吹泡泡。',
-      tip:'見紅圈就走開！大浪嚟嗰陣向下走過紅線，畀浪捲走要等兩秒幾先返到岸。'},
+      moveLabel:'上下左右走',action:'掟波／吹泡泡',rule:'行埋去執貝殼。執到波撳 ★ 掟最近嘅對手，空手就吹泡泡。',
+      tip:'粉紅貝殼 1 分，金色 3 分。見紅圈就走開！大浪嚟就向下走過紅線，捲走要等 2.4 秒先返岸。'},
     {id:'buns', title:'茶點接接樂', icon:'bun', seconds:28,...yard.field(132),trick:'pie',action:'掟批',
       rule:'睇地下落點，跑入圈搶包加 1 分，金星加 3 分。紅圈炸彈扣 2 分！',
       tip:'衝埋去撞開對手，撳 ★ 掟忌廉批。畀批瞄住要走出紅圈。'},
     {id:'lights', title:'紅綠燈衝刺', icon:'light', seconds:28,...yard.field(123),action:'衝刺',
-      rule:'綠燈同黃燈自由跑，搶金幣加 1 分，大金幣加 3 分。撳 ★ 加速，繞開雪糕筒。',
-      tip:'黃燈自己揀幾時停。紅燈仲推住方向或者再衝就扣 3 分！'},
+      rule:'綠燈同黃燈都跑得，撳 ★ 衝刺搶金幣，避開雪糕筒。',
+      tip:`金幣 ${traffic.coin} 分，大金幣 ${traffic.bigCoin} 分。轉紅燈仲郁扣 ${traffic.penalty} 分，急轉、再郁或者衝刺會再扣。`},
     {id:'hurdles', title:'校運會跳欄', icon:'hurdle', seconds:30,...yard.field(119,[20,77,348,193]),action:'跳起',
-      rule:'自由轉位，撳 ★ 跳過欄架加 2 分。行捷徑加 1 分，第一個搶到星再加 3 分！',
-      tip:'留意滾波，撳擋或者跳高避開。向前跑可以早啲搶到捷徑。'},
+      rule:'行綠色捷徑，或者撳 ★ 跳過欄架。',
+      tip:'跳欄 2 分，捷徑 1 分，第一個搶到星再加 3 分！滾波可以撳「擋」或者跳過。'},
     {id:'balloons', title:'水珠射氣球', icon:'balloon', seconds:30,...yard.field(125,[16,116,368,195]),action:'發射',
-      rule:'水池入面四圍走，撳實 ★ 向上射，紅氣球 1 分，金氣球 3 分。射中前面嘅人會推開佢。',
-      tip:'搶閃電加快連射，三點水珠變散彈，兩款都維持 4 秒。'},
+      rule:'水池入面四圍走，撳實 ★ 向上射。射中前面嘅人會推開佢。',
+      tip:'紅氣球 1 分，金氣球 3 分。閃電加快連射，三點水珠變散彈，兩款都維持 4 秒。'},
     {id:'flight', title:'紙飛機穿雲', icon:'plane', seconds:29,...yard.field(129,[22,55,354,192],LEFT|RIGHT|DOWN),
-      glide:{lift:212,gravity:520,fallSpeed:64},slowTicks:2*FPS,puffTicks:36,
+      glide:{lift:212,gravity:520,fallSpeed:64},rings,slowTicks:2*FPS,puffTicks:36,
       moveLabel:'左右移動、向下急降',action:'飛高',
-      rule:'左右移動，放手慢慢滑落，向下急降。每撳一下 ★ 飛高一截，撳實只會升一次。',
-      tip:'穿白環加 2 分，第一架穿金環加 5 分。搶閃電加速 3 秒！'},
-    {id:'memory', title:'黑板記憶王', icon:'memory', seconds:0, keys:7,
-      action:'星星', rule:'記住自己嗰格圖案。見到「到你喇」就照次序撳。',
-      tip:'交卷先揭曉。每個啱加 1 分，全啱再加 2 分。'},
-    {id:'math', title:'心算鬥大細', icon:'calc', seconds:32,questions:10, keys:7,
+      rule:'左右移動，向下急降，放手慢慢滑落。向上唔會升！每撳一下 ★ 飛高一截，撳實只升一次。',
+      tip:`穿白環每架加 ${rings.white} 分，第一架穿金環加 ${rings.gold} 分。搶閃電加速 ${rings.boostTicks/FPS} 秒！`},
+    {id:'memory', title:'黑板記憶王', icon:'memory', keys:7,action:'星星',
+      sets:memorySets.length,seconds:memorySets.reduce((t,s)=>t+s.show+s.play+memoryReveal,0),
+      rule:`共 ${memorySets.length} 組。記住自己嘅圖案，見「到你喇」就照次序撳箭嘴同星星。`,
+      tip:`全部人答完或者夠鐘先揭曉。每個啱加 1 分，全啱再加 ${perfectBonus} 分。`},
+    {id:'math', title:'心算鬥大細', icon:'calc', seconds:32,questions:mathQuestions, keys:7,
       action:'相等', rule:'計吓邊邊個數大，撳左或右。兩邊一樣就撳動作掣。',
-      tip:'每題只可以揀一次，答啱加 2 分。'},
+      tip:`共 ${mathQuestions} 題，每題只可以揀一次，答啱加 2 分。`},
     {id:'music', title:'小息節拍隊', icon:'note', seconds:30, keys:7,
-      action:'星星', rule:'圖案去到白圈嗰陣，跟住撳左、右或者動作掣。',
-      tip:'星星就撳動作掣。正中節拍加 2 分，差少少加 1 分。'}
+      action:'星星', rule:'圖案到白圈就撳左、右，見星星就撳動作掣。',
+      tip:'正中節拍加 2 分，差少少加 1 分。'}
   ];
-
-  const memorySets=[3,4,5,5,6].map(n=>({size:n,show:n*.6+.4,play:n*.62+1.2}));
-  const memoryReveal=1.35;
-  Object.assign(catalog.find(g=>g.id==='memory'),{
-    sets:memorySets.length,seconds:memorySets.reduce((t,s)=>t+s.show+s.play+memoryReveal,0)
-  });
 
   function random(seed) {
     let v=seed>>>0;
@@ -127,7 +126,7 @@ const Recess = (() => {
     return s;
   }
   const beach=typeof module==='undefined'?beachGame:require('./beach.js');
-  const shells=beach({LEFT,RIGHT,UP,DOWN,ACTION,FPS,DT,clamp,score,aiDelay,steer});
+  const shells=beach({yard,UP,DOWN,ACTION,DT,clamp,score,aiDelay,steer});
   const playground=typeof module==='undefined'?playgroundGames:require('./playground.js');
   const {buns,hurdles,flight}=playground({yard,aiDelay,score,steer,DOWN,ACTION,DT});
   // Budget whole ticks for four complete races. A late green never gets
@@ -198,7 +197,7 @@ const Recess = (() => {
             // on the same drag should never drain the score repeatedly.
             p.redX=dx;p.redY=dy;
             s.fx=s.fx.filter(f=>f.seat!==p.i);
-            score(s,p,-3,p.x,p.y-36);
+            score(s,p,-traffic.penalty,p.x,p.y-36);
           }
           p.redHeld=running;p.dash=0;
           yard.move(s,p,cmd,0);
@@ -215,7 +214,7 @@ const Recess = (() => {
       s.objects=s.objects.filter(o=>{
         const p=yard.claim(s,o,15,q=>!q.hurt);
         if(!p) return true;
-        score(s,p,o.gold?3:1,p.x,p.y-34);
+        score(s,p,o.gold?traffic.bigCoin:traffic.coin,p.x,p.y-34);
         p.think=0;return false;
       });
     }
@@ -363,7 +362,7 @@ const Recess = (() => {
       for(const p of s.players) {
         const row=s.patterns?.[p.i]||s.sequence;
         const hits=p.answers.filter((a,i)=>a===row[i]).length;
-        const points=hits+(hits===s.sequence.length?2:p.markedBy>=0?-1:0);
+        const points=hits+(hits===s.sequence.length?perfectBonus:p.markedBy>=0?-1:0);
         if(points>0) score(s,p,points,seatX(p.i),130);
         else {p.hurt=.35;s.signals.push({type:'miss',seat:p.i});}
       }
@@ -457,8 +456,17 @@ const Recess = (() => {
     catalog.push(game);
     rules[game.id]={init,bot,tick};
   }
+  const makeQuiz=typeof module==='undefined'?schoolQuiz:require('./quiz.js');
+  const zh=typeof module==='undefined'?cantoneseQuiz:require('./quiz-zh.js');
+  const en=typeof module==='undefined'?englishQuiz:require('./quiz-en.js');
+  const facts=typeof module==='undefined'?factsQuiz:require('./quiz-facts.js');
+  const quizzes=[zh,en,facts].map(edition=>makeQuiz({choices,FPS,flag},edition));
   for(const game of catalog) tricks.register(game);
-  const rounds=[3,5,9,catalog.length];
+  for(const quiz of quizzes) {
+    catalog.push(quiz.game);
+    rules[quiz.game.id]=quiz;
+  }
+  const rounds=[3,5,9,15,catalog.length];
   function restoreRules(s) {
     if(s.game.bounds && !s.fieldVersion) {
       // Older lane checkpoints have no shared positions or item owners.
@@ -525,7 +533,9 @@ const Recess = (() => {
     });
     return changed?{...s,players}:null;
   }
-  return {SEATS,catalog,rounds,playlist,awards,ranks,addScores,create,step,stickKeys,motionView,random,DT,FPS,LEFT,RIGHT,ACTION,UP,DOWN,seatX,laneY,
+  return {SEATS,catalog,quizView:s=>rules[s.id].view(s),
+    quizTakeover:(s,p)=>rules[s.id].takeover(s,p),quizVote:(s,i,message)=>rules[s.id].vote(s,i,message),
+    rounds,playlist,awards,ranks,addScores,create,step,stickKeys,motionView,random,DT,FPS,LEFT,RIGHT,ACTION,UP,DOWN,seatX,laneY,
     TRICK,TRICK_TICKS,RECHARGE_TICKS,PIE_RADIUS,restoreRules,canTrick:tricks.ready};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=Recess;

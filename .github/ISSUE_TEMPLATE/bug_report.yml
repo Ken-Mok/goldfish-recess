@@ -1,0 +1,71 @@
+name: Bug report
+description: Describe a problem with Goldfish Recess.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        GitHub issues and attachments are public. Before posting, remove room links, codes and invitation QR images. Leave out IP addresses, WebRTC ICE candidates and session descriptions, and personal information. Remove credentials such as passwords, tokens and private rejoin keys. Review screenshots and error excerpts for those details too. Describe who joined and when without sharing the invitation.
+  - type: input
+    id: device
+    attributes:
+      label: Device and operating system
+      placeholder: Phone model or desktop type, plus OS version
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Browser name and version from its About screen
+    validations:
+      required: true
+  - type: dropdown
+    id: orientation
+    attributes:
+      label: Screen orientation
+      options:
+        - Portrait
+        - Landscape
+        - Both
+        - Desktop or unknown
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game or screen
+      placeholder: Mini-game name, title screen or room lobby
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection mode
+      options:
+        - Solo or offline
+        - WebRTC 直連
+        - Vercel 伺服器
+        - Online mode unknown
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Give short, numbered steps. For a room, say whether you were the host or a guest.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: What did you expect the game to do?
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed behaviour
+      description: What did the game do instead? Say how often it happens and include only redacted error text.
+    validations:
+      required: true

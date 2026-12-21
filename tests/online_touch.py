@@ -3,9 +3,48 @@ import argparse
 import os
 from playwright.sync_api import sync_playwright
 from direct_play import instrument
+from host_visibility import open_pair
 from online_smoke import click, create_room, wait
 from browser_smoke import fits
 from touch_play import point, gesture, slide
+
+
+def full_speed(browser, url, game, expected):
+    """A guest pushing the stick to its rim travels as fast as the host holding D."""
+    host,guest=open_pair([browser,browser],url,False,game)
+    try:
+        for page in (host,guest):
+            page.evaluate("""() => {
+                const deliver=Online.Connection.prototype.deliver;
+                let previous;
+                Online.Connection.prototype.deliver=function(packet) {
+                    const board=packet.round;
+                    if(board && !window.paces) {
+                        const moving=board.players.slice(0,2).every(p=>
+                            p.dir===1 && !p.dy && !p.hurt && !p.speed && p.x<350);
+                        if(moving && previous && board.tick-previous.tick>=4) {
+                            window.paces=board.players.slice(0,2).map((p,i)=>
+                                (p.x-previous.players[i].x)*Recess.FPS/(board.tick-previous.tick));
+                        }
+                        previous=moving ? previous||board : null;
+                    }
+                    return deliver.call(this,packet);
+                };
+            }""")
+        session=guest.context.new_cdp_session(guest)
+        gesture(session,"Start",point(guest,2))
+        host.keyboard.down("d")
+        for page in (host,guest):
+            page.wait_for_function("() => window.paces",timeout=3000)
+            assert all(abs(n-expected)<1e-8 for n in page.evaluate("paces")),game
+        gesture(session,"End")
+        host.keyboard.up("d")
+        for page in (host,guest):
+            page.wait_for_function("() => testSeat.room.round.players.slice(0,2).every(p=>!p.dir)")
+        print(game,"Both direct screens matched keyboard and full stick speed.",flush=True)
+    finally:
+        guest.context.close()
+        host.context.close()
 
 
 def play(browser, url, server):
@@ -116,6 +155,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with sync_playwright() as driver:
         browser = driver.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+        for game,speed in (("shells",116),("balloons",125)):
+            full_speed(browser,args.url.rstrip("/")+"/",game,speed)
         for server in (False, True):
             play(browser, args.url.rstrip("/")+"/", server)
         browser.close()

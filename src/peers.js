@@ -2,7 +2,7 @@
 // WebSocket signaling is addressed by seat, occupant and negotiation attempt.
 const PeerLinks = (() => {
   'use strict';
-  const label='goldfish-v1';
+  const label='goldfish-v1',pendingIceLimit=32;
   const iceServers=[{urls:'stun:stun.cloudflare.com:3478'}];
   const supported=()=>typeof RTCPeerConnection==='function' &&
     typeof RTCPeerConnection.prototype.createDataChannel==='function';
@@ -14,17 +14,23 @@ const PeerLinks = (() => {
       this.notify=notify;
       this.receive=receive;
       this.links=new Map();
+      this.failedPeers=new Map();
     }
     current(link) {return this.links.get(link.seat)===link;}
     remove(link) {
       if(!this.current(link)) return;
       this.links.delete(link.seat);
+      link.local=link.remote=null;
       clearTimeout(link.timer);
       clearTimeout(link.grace);
       link.channel?.close();
       link.pc?.close();
     }
-    close() {for(const link of this.links.values()) this.remove(link);}
+    close() {
+      this.info=null;
+      this.failedPeers.clear();
+      for(const link of this.links.values()) this.remove(link);
+    }
     update(info) {
       const host=info.host===this.seat;
       if(this.host!==host || this.info?.peers[this.seat]!==info.peers[this.seat]) this.close();
@@ -36,7 +42,8 @@ const PeerLinks = (() => {
       }
       if(host) for(const [i,peer] of info.peers.entries()) {
         if(i===this.seat || !peer || this.links.has(i) || ['failed','unsupported'].includes(info.links[i])) continue;
-        this.open(i,nonce());
+        if(this.failedPeers.get(i)===peer) this.notify({type:'wire',to:i,peer,state:'failed'});
+        else this.open(i,nonce());
       }
     }
     report(link,state) {
@@ -53,7 +60,12 @@ const PeerLinks = (() => {
         this.open(link.seat,nonce());
         return;
       }
-      this.report(link,'failed');
+      if(this.host) {
+        // Ignore earlier pending snapshots while the coordinator records
+        // the failure. An explicit retry supplies a new peer identity.
+        this.failedPeers.set(link.seat,link.peer);
+        this.report(link,'failed');
+      } else if(!link.ready) this.signal(link,{kind:'failed'});
       this.remove(link);
     }
     open(i,id) {
@@ -66,7 +78,7 @@ const PeerLinks = (() => {
         pc.onicecandidate=({candidate})=>{
           if(!candidate?.candidate || !this.current(link)) return;
           const item={kind:'ice',candidate:candidate.candidate};
-          if(link.local) link.local.push(item);
+          if(link.local) this.queueIce(link,link.local,item);
           else this.signal(link,item);
         };
         const watch=()=>{
@@ -90,35 +102,50 @@ const PeerLinks = (() => {
     signal(link,detail) {
       if(this.current(link)) this.notify({type:'signal',to:link.seat,peer:link.peer,id:link.id,...detail});
     }
+    queueIce(link,queue,item) {
+      // A full queue can lose the only usable route. End this attempt so
+      // the host can offer Retry or server mode without keeping the ICE data.
+      if(queue.length>=pendingIceLimit) this.failed(link);
+      else queue.push(item);
+    }
     async describe(link,kind) {
       const {pc}=link;
       const description=kind==='offer'?await pc.createOffer():await pc.createAnswer();
+      if(!this.current(link)) return;
       await pc.setLocalDescription(description);
-      this.signal(link,{kind,sdp:description.sdp});
+      if(!this.current(link)) return;
       const local=link.local;link.local=null;
+      this.signal(link,{kind,sdp:description.sdp});
       for(const item of local) this.signal(link,item);
     }
     async accept(m) {
-      const {from,peer,id,kind}=m;
-      if(this.info.peers[from]!==peer || from===this.seat || (!this.host && from!==this.info.host)) return;
+      const {from,peer,id,kind}=m,info=this.info;
+      if(!info || info.peers[from]!==peer || from===this.seat || (!this.host && from!==info.host)) return;
       let link=this.links.get(from);
-      if(!this.host && kind==='offer') link=this.open(from,id);
+      if(!this.host && kind==='offer') {
+        if(link?.id===id || ['failed','unsupported'].includes(info.links[this.seat])) return;
+        link=this.open(from,id);
+      }
       if(!link || id!==link.id) return;
+      if(this.host && kind==='failed') {
+        if(!link.ready) this.failed(link);
+        return;
+      }
       try {
         if(kind==='ice') {
           const ice={candidate:m.candidate,sdpMLineIndex:0};
-          if(link.remote) {
-            if(link.remote.length<32) link.remote.push(ice);
-          } else await link.pc.addIceCandidate(ice).catch(()=>{});
+          if(link.remote) this.queueIce(link,link.remote,ice);
+          else await link.pc.addIceCandidate(ice).catch(()=>{});
           return;
         }
         if(kind!==(this.host?'answer':'offer') || link.setting) return;
         link.setting=true;
         await link.pc.setRemoteDescription({type:kind,sdp:m.sdp});
+        while(this.current(link) && link.remote.length)
+          await link.pc.addIceCandidate(link.remote.shift()).catch(()=>{});
         if(!this.current(link)) return;
-        const remote=link.remote;link.remote=null;
-        for(const ice of remote) await link.pc.addIceCandidate(ice).catch(()=>{});
-        if(!this.host && this.current(link)) await this.describe(link,'answer');
+        link.remote=null;
+        if(!this.host) await this.describe(link,'answer');
       } catch {this.failed(link);}
     }
     attach(link,channel) {
@@ -142,8 +169,8 @@ const PeerLinks = (() => {
         } else if(link.ready) this.receive(link.seat,packet);
       };
     }
-    broadcast(data,optional=false) {
-      for(const seat of this.links.keys()) if(this.info.links[seat]==='ready') this.send(seat,data,optional);
+    broadcast(encode,optional=false) {
+      for(const seat of this.links.keys()) if(this.info.links[seat]==='ready') this.send(seat,encode(seat),optional);
     }
     send(i,data,optional=false) {
       const link=this.links.get(i),dc=link?.channel;

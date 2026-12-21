@@ -156,8 +156,13 @@ def move_and_fire(browser, size):
     turn = motion(page)
     assert turn["dx"] < 0 and turn["dy"] < 0
     assert active(page) == [1, 8, 4]
+    page.evaluate("""() => {
+        window.cancelledTouches=0;
+        document.addEventListener("pointercancel", () => cancelledTouches++, true);
+    }""")
     gesture(session, "Cancel")
-    assert active(page) == []
+    page.wait_for_function("() => cancelledTouches===2", polling=5, timeout=2000)
+    assert active(page) == [], active(page)
     assert motion(page)["dx"] == 0
     assert active(page) == []
     assert not errors, errors
@@ -367,24 +372,46 @@ def direction_prompts(browser):
 
 def phone_instructions(browser):
     page, errors = make_page(browser, "index.html", 568, 320, touch=True)
+    sizes = ((320, 480), (568, 260))
+    for width, height in sizes:
+        page.set_viewport_size({"width": width, "height": height})
+        click(page, "help")
+        fits(page)
+        assert page.locator("#dialog").evaluate("el => el.scrollHeight <= el.clientHeight+1"), (width, height)
+        click(page, "home")
+    page.set_viewport_size({"width": 568, "height": 320})
     click(page, "solo")
     click(page, "practice")
-    for game, label in dict(shells="吹泡泡", buns="掟批", lights="衝刺", balloons="發射",
-                            treasure="開箱", hurdles="跳起", flight="飛高", fishing="拋竿",
-                            dragon="擋浪", parcel="開盾", hoops="儲力", orders="魚蛋").items():
+    labels = dict(shells="吹泡泡", buns="掟批", lights="衝刺", balloons="發射",
+                  treasure="開箱", hurdles="跳起", flight="飛高", fishing="拋竿",
+                  dragon="擋浪", parcel="開盾", hoops="儲力", orders="魚蛋",
+                  memory="到你喇", math="箭嘴", music="星星",
+                  quizZh="A、B 或 C", quizEn="A、B 或 C", quizFacts="A、B 或 C")
+    assert set(labels) == set(page.locator('[data-act="choose"]').evaluate_all("els=>els.map(e=>e.dataset.id)"))
+    for game, label in labels.items():
         click(page, "choose", f'[data-id="{game}"]')
         rules=page.locator(".brief-rules").inner_text()
         assert label in rules and all(key not in rules for key in ("★","星掣","動作掣")), (game,rules)
-        page.set_viewport_size({"width":568,"height":260})
-        fits(page)
-        assert page.locator('[data-act="launch"]:visible').bounding_box()["height"]>=42
+        for width, height in sizes:
+            page.set_viewport_size({"width": width, "height": height})
+            fits(page)
+            assert page.locator('[data-act="launch"]:visible').bounding_box()["height"]>=42
+            assert page.locator(".brief-rules").evaluate("""rules => {
+                const box = rules.getBoundingClientRect(), panel = rules.closest('#dialog').getBoundingClientRect();
+                return box.top >= panel.top && box.bottom <= panel.bottom &&
+                    rules.scrollWidth <= rules.clientWidth+1 && rules.scrollHeight <= rules.clientHeight+1;
+            }"""), (game, width, height, rules)
         page.set_viewport_size({"width":568,"height":320})
         click(page,"launch")
         page.evaluate("advance(2350)")
         click(page,"pause")
         assert page.locator(".panel-paused .copy").inner_text()==rules, game
         click(page,"resume")
-        page.evaluate("advance(65000)")
+        # Let WebKit release canvas buffers between bursts of virtual time.
+        for _ in range(76 if game.startswith("quiz") else 44):
+            if page.evaluate("() => { advance(1500); return !!document.querySelector('.panel-result'); }"):
+                break
+        assert page.locator(".panel-result").is_visible(), (game, errors)
         click(page,"pick")
     assert not errors, errors
     page.context.close()
@@ -450,6 +477,9 @@ def release_meter(browser):
     action = page.locator(".action-key")
     assert "偷波" in action.inner_text(), action.inner_text()
     meter = page.locator(".power-track")
+    goal = page.locator(".power-centre")
+    assert goal.is_hidden() and page.locator(".power-pin").is_hidden(), "Exposed the next shot too early"
+    assert not page.get_by_role("meter").count()
     for width,height in ((390,844),(320,440),(480,320),(568,260),(736,530),(844,390),(568,320)):
         page.set_viewport_size({"width":width,"height":height})
         assert meter.is_visible() and meter.bounding_box()["width"] > width*.35
@@ -465,6 +495,8 @@ def release_meter(browser):
     page.evaluate("advance(300)")
     gesture(session,"End")
     assert "撳實" in action.inner_text(), action.inner_text()
+    assert goal.is_visible() and page.get_by_role("meter").is_visible()
+    aim = goal.bounding_box()
     gesture(session,"Start",point(page,4))
     # The visible yellow centre is the best release point.
     page.evaluate("""() => {
@@ -480,9 +512,11 @@ def release_meter(browser):
     page.evaluate("advance(50)")
     assert page.locator("#score-0").inner_text()=="3"
     assert "入波" in action.inner_text()
+    assert goal.bounding_box() == aim, "Cooldown must show the shot just taken"
     assert meter.bounding_box()==before, "A rank change moved the shooting meter"
     page.evaluate("advance(820)")
     assert "偷波" in action.inner_text()
+    assert goal.is_hidden() and not page.get_by_role("meter").count()
     assert not errors, errors
     page.context.close()
     print("Aiming from the phone meter and releasing in the yellow centre earned three points.", flush=True)
@@ -592,7 +626,7 @@ def all_buttons(browser):
     }""")
     click(page, "solo")
     click(page, "practice")
-    games = page.evaluate("Recess.catalog.map(g=>[g.id,g.keys,g.steer||0])")
+    games = page.evaluate("Recess.catalog.filter(g=>!g.quiz).map(g=>[g.id,g.keys,g.steer||0])")
     first_cue = dict(shells="吹泡泡", buns="接包", lights="紅燈", hurdles="跳", balloons="撳實",
                      flight="飛高", memory="記住", math="相等", music="白圈", parcel="炸彈",
                      treasure="開箱", fishing="拋竿", dragon="綠色", hoops="執波", orders="跟單")
@@ -624,7 +658,7 @@ def all_buttons(browser):
         click(page, "pick")
     assert not errors, errors
     page.context.close()
-    print("Every visible action and choice sent one tap across all 15 overlays.", flush=True)
+    print("Every visible action and choice sent one tap across all 15 original overlays.", flush=True)
 
 
 def saved_settings(browser):

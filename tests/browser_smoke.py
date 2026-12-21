@@ -134,14 +134,16 @@ def solo_lights_stick(browser, file):
     print(file, "Solo traffic lights use one joystick with mouse drag, sprint and release")
 
 
-def run_party(browser, file):
+def run_party(browser, file, count=18):
     page, errors = make_page(browser, file, 1280, 800)
     fits(page)
     mute(page)
     assert page.locator("#sound").get_attribute("aria-label") == "開聲"
     assert page.locator("#main-menu button").all_inner_texts()==["一個人玩","連機對戰"]
     assert not page.locator('#party,[data-act="party"],[data-act="humans"]').count()
-    assert "同機" not in page.locator('meta[name="description"]').get_attribute("content")
+    for selector in ('meta[name="description"]','meta[property="og:description"]'):
+        description=page.locator(selector).get_attribute("content")
+        assert "十八款" in description and "同機" not in description
     click(page, "help")
     assert "同機" not in page.locator("#dialog").inner_text()
     assert page.locator(".key-list>div").count()==1
@@ -163,18 +165,32 @@ def run_party(browser, file):
     page.keyboard.press("Enter")
     assert page.locator(".person").first.inner_text().endswith("波仔")
     assert page.locator('.person[aria-pressed="true"]:focus').count()==1
-    click(page, "count",'[data-value="15"]')
+    assert page.locator('[data-act="count"]').evaluate_all("els=>els.map(e=>+e.dataset.value)")==[3,5,9,15,18]
+    page.evaluate("Math.random=()=>4/4294967296")
+    click(page, "count",f'[data-value="{count}"]')
     click(page, "begin")
+    roster = page.evaluate("Recess.catalog.map(({id,title,quiz,seconds})=>({id,title,quiz,seconds}))")
+    by_title = {g["title"]: g for g in roster}
     games = set()
-    for n in range(15):
-        assert f"第 {n+1} / 15 關" in page.locator("#dialog-title").inner_text()
+    bests = {}
+    stars = [0]*4
+    for n in range(count):
+        assert page.locator("#dialog-title").inner_text() == f"第 {n+1} / {count} 關"
         fits(page)
-        games.add(page.locator(".intro-heading h3").inner_text())
+        game = by_title[page.locator(".intro-heading h3").inner_text()]
+        game_id = game["id"]
+        assert game_id not in games
+        games.add(game_id)
         page.keyboard.press("Enter")
         fits(page)
-        assert page.locator(".pad").count()==1
         assert page.locator(".score").count()==4
-        assert page.evaluate("board.players.map(p=>p.cpu)")==[False,True,True,True]
+        if game.get("quiz"):
+            assert page.locator(".quiz-pad button").count()==3
+            assert page.locator(".score.mine span").inner_text()=="1P 你"
+            assert page.locator(".quiz-question").inner_text()==""
+        else:
+            assert page.locator(".pad").count()==1
+            assert page.evaluate("board.players.map(p=>p.cpu)")==[False,True,True,True]
         if n == 0:
             page.keyboard.press("Escape")
             assert page.locator("#dialog-title").inner_text() == "暫停中"
@@ -182,10 +198,11 @@ def run_party(browser, file):
             click(page, "resume")
             assert page.locator("#count").inner_text() == "3"
         page.evaluate("advance(2800)")
-        for code in ["a", "ArrowUp", "Space"]:
+        keys = ["Space"] if game.get("quiz") else ["a", "ArrowUp", "Space"]
+        for code in keys:
             page.keyboard.down(code)
         page.evaluate("advance(200)")
-        for code in ["a", "ArrowUp", "Space"]:
+        for code in keys:
             page.keyboard.up(code)
         remaining = page.locator("#time").inner_text()
         if page.locator(".timer.bombs").count():
@@ -197,11 +214,25 @@ def run_party(browser, file):
         click(page, "leave")
         click(page, "cancel-leave")
         page.keyboard.press("Escape")
-        page.evaluate("advance(90000)" if remaining=="1/8" else "advance(55000)")
-        assert page.locator(".standing").count() == 4
+        # Use the actual game length as a bound. The quiz alone can take 112 s.
+        limit = 112 if game.get("quiz") else 90 if game_id=="parcel" else 55
+        for _ in range((limit*2+2)//3):
+            if page.evaluate("advance(1500);!!document.querySelector('.panel-result')"):
+                break
+        assert page.locator(".panel-result").is_visible(), game_id
+        scores=[int(page.locator(f".standing.seat-{i} strong").inner_text().split()[0]) for i in range(4)]
+        bests[game_id]=scores[0]
+        stars=[total+4-sum(other>score for other in scores) for total,score in zip(stars,scores)]
+        for i,total in enumerate(stars):
+            assert page.locator(f".standing.seat-{i} .prize small").inner_text()==f"共 {total} 粒"
         fits(page)
-        click(page, "next" if n<14 else "final")
-    assert len(games)==15
+        click(page, "next" if n<count-1 else "final")
+    assert len(games)==count
+    if count==18:
+        assert games=={g["id"] for g in roster}
+    for i,total in enumerate(stars):
+        assert page.locator(f".standing.seat-{i} strong").inner_text()==f"{total} 粒星"
+    assert page.locator(".standing.winner").count()==stars.count(max(stars))
     assert page.locator("#dialog-title").inner_text() == "派對頒獎禮"
     assert page.locator(".winner").count() > 0
     fits(page)
@@ -217,11 +248,130 @@ def run_party(browser, file):
     assert page.locator("#sound").get_attribute("aria-label") == "開聲"
     click(page, "records")
     assert page.locator(".book-totals b").first.inner_text() == "1"
-    assert page.locator(".tile small").count() == 15
-    assert all("分" in score for score in page.locator(".tile small").all_inner_texts())
+    for game in roster:
+        game_id=game["id"]
+        expected=f"{bests[game_id]} 分" if game_id in bests else "未有紀錄"
+        assert page.locator(f'.tile[data-id="{game_id}"] small').inner_text()==expected
     assert not errors, errors
     page.close()
-    print(file, "completed a fifteen-round keyboard party, pause, award and reload")
+    print(file, f"completed {count} keyboard rounds with matching points, stars and reloaded records", flush=True)
+
+
+def tied_ceremony(browser):
+    page, errors=make_page(browser,"index.html",390,844,touch=True)
+    try:
+        # This three-round draw contains the three quizzes. Idle controls
+        # let two computer classmates earn equal overall stars.
+        page.evaluate("Math.random=()=>38704/4294967296")
+        click(page,"solo")
+        click(page,"begin")
+        for index in range(3):
+            click(page,"launch")
+            page.evaluate("advance(2310)")
+            for _ in range(75):
+                if page.evaluate("advance(1500);!!document.querySelector('.panel-result')"):
+                    break
+            assert page.locator(".panel-result").is_visible()
+            click(page,"next" if index<2 else "final")
+        assert page.locator(".champ").get_by_text("並列冠軍！").is_visible()
+        assert page.locator(".standing.winner strong").all_inner_texts()==["12 粒星","12 粒星"]
+        assert page.locator(".standing.seat-0 strong").inner_text()=="3 粒星"
+        assert page.evaluate("JSON.parse(localStorage.getItem('goldfish-recess.v1')).won")==0
+        fits(page)
+        assert not errors, errors
+        print("Three-round quiz party showed both joint champions with twelve stars.",flush=True)
+    finally:
+        page.context.close()
+
+
+def catalogue_layout(browser, file):
+    for width, height in ((320,480),(568,260),(844,390),(1280,800)):
+        page, errors = make_page(browser,file,width,height,touch=width<900)
+        try:
+            page.evaluate("""() => {
+                const scores=Object.fromEntries(Recess.catalog.map(({id},i)=>[id,100+i]));
+                localStorage.setItem('goldfish-recess.v1',JSON.stringify({scores,played:2,won:1}));
+            }""")
+            page.reload()
+            page.evaluate("advance(20)")
+            roster=page.evaluate("Recess.catalog.map(g=>g.id)")
+            panel=page.locator("#dialog")
+            click(page,"records")
+            assert page.locator(".tile").evaluate_all("els=>els.map(e=>e.dataset.id)")==roster
+            assert page.locator(".tile small").all_inner_texts()==[f"{100+i} 分" for i in range(18)]
+            assert not page.locator("button.tile,.tile[tabindex]").count()
+            assert page.locator(".book-totals b").all_inner_texts()==["2","1"]
+            if panel.evaluate("p=>p.scrollHeight>p.clientHeight+1"):
+                page.keyboard.press("ArrowDown")
+                assert panel.evaluate("p=>p.scrollTop>0")
+                press_gamepad(page,12)
+                assert panel.evaluate("p=>p.scrollTop===0")
+                rect=panel.bounding_box()
+                page.mouse.move(rect["x"]+rect["width"]/2,rect["y"]+rect["height"]/2)
+                page.mouse.wheel(0,rect["height"]*2)
+                page.wait_for_function("document.querySelector('#dialog').scrollTop>0", polling=50, timeout=2500)
+            bottom=page.locator(".tile").last
+            bottom.scroll_into_view_if_needed()
+            assert bottom.evaluate("""tile=>{
+                const t=tile.getBoundingClientRect(),p=tile.closest('#dialog').getBoundingClientRect();
+                return t.top>=p.top && t.bottom<=p.bottom;
+            }""")
+            assert_tile_text(page)
+            assert_catalogue_font(page,".tile:last-child small")
+            click(page,"home")
+            click(page,"solo")
+            click(page,"practice")
+            tiles=page.locator("button.tile")
+            assert tiles.evaluate_all("els=>els.map(e=>e.dataset.id)")==roster
+            assert_tile_text(page)
+            assert_catalogue_font(page,".tile:first-child span")
+            columns=page.locator(".games-grid").evaluate("el=>getComputedStyle(el).gridTemplateColumns.split(' ').length")
+            tiles.first.focus()
+            for game in roster:
+                assert page.locator(".tile:focus").get_attribute("data-id")==game
+                page.keyboard.press("ArrowRight")
+            assert page.locator("[data-act='setup']:focus").count()==1
+            page.keyboard.press("ArrowRight")
+            assert page.locator(".tile:focus").get_attribute("data-id")==roster[0]
+            for game in roster:
+                assert page.locator(".tile:focus").get_attribute("data-id")==game
+                press_gamepad(page,15)
+            assert page.locator("[data-act='setup']:focus").count()==1
+            tiles.last.focus()
+            press_gamepad(page,13)
+            assert page.locator(".tile:focus").get_attribute("data-id")==roster[17%columns]
+            press_gamepad(page,12)
+            assert page.locator(".tile:focus").get_attribute("data-id")==roster[-1]
+            press_gamepad(page,0)
+            assert page.locator(".intro-heading h3").inner_text()=="爆笑常識版"
+            fits(page)
+            assert not errors, errors
+            print(file,width,height,"18 tiles and saved records fit. Tested native scrolling and keyboard/pad wrap.",flush=True)
+        finally:
+            page.context.close()
+
+
+def assert_catalogue_font(page, selector):
+    cdp=page.context.new_cdp_session(page)
+    cdp.send("DOM.enable")
+    cdp.send("CSS.enable")
+    root=cdp.send("DOM.getDocument")["root"]["nodeId"]
+    node=cdp.send("DOM.querySelector", {"nodeId":root,"selector":selector})["nodeId"]
+    fonts=cdp.send("CSS.getPlatformFontsForNode", {"nodeId":node})["fonts"]
+    assert fonts and all(font["isCustomFont"] for font in fonts if font["glyphCount"])
+    cdp.detach()
+
+
+def assert_tile_text(page):
+    assert page.locator(".tile").evaluate_all("""tiles=>tiles.every(tile=>{
+        const edge=tile.getBoundingClientRect();
+        return tile.scrollWidth<=tile.clientWidth+1 && [...tile.querySelectorAll('span,small')].every(el=>{
+            const range=document.createRange();range.selectNodeContents(el);
+            return getComputedStyle(el).fontFamily.includes('Recess') &&
+                [...range.getClientRects()].every(r=>r.width>0 && r.left>=edge.left-1 && r.right<=edge.right+1 &&
+                    r.top>=edge.top-1 && r.bottom<=edge.bottom+1);
+        });
+    })""")
 
 
 def run_practice(browser, file, size=(390,844)):
@@ -234,7 +384,7 @@ def run_practice(browser, file, size=(390,844)):
     }""")
     fits(page)
     click(page, "practice")
-    fits(page)
+    assert_tile_text(page)
     click(page, "choose",'[data-id="shells"]')
     fits(page)
     click(page, "launch")
@@ -510,6 +660,10 @@ if __name__=="__main__":
             solo_lights_stick(browser,"dist/goldfish-recess.html")
             run_party(browser,"index.html")
             run_party(browser,"dist/goldfish-recess.html")
+            run_party(browser,"index.html",15)
+            tied_ceremony(browser)
+            catalogue_layout(browser,"index.html")
+            catalogue_layout(browser,"dist/goldfish-recess.html")
             run_practice(browser,"dist/goldfish-recess.html")
             run_practice(browser,"index.html",(740,390))
             run_solo(browser,"dist/goldfish-recess.html")

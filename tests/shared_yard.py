@@ -8,6 +8,43 @@ from browser_smoke import fits, stick_point
 GAMES = ("parcel", "buns", "hoops", "orders", "lights", "treasure", "balloons", "hurdles", "flight", "dragon", "fishing")
 
 
+def public_board(page, game):
+    """Removing private fields must preserve the canvas and the viewer's phone cues."""
+    page.evaluate("""game => {
+        const s=Recess.create(game,{humans:4,seed:874});
+        if(game==='orders') {
+            s.players[1].cursor=1;
+            s.players[2].cursor=s.players[2].order.length;
+        } else {
+            Object.assign(s.players[0],{hasBall:true,charge:.37});
+            Object.assign(s.players[1],{hasBall:true,charge:.64,hitUntil:60});
+            Object.assign(s.players[2],{cd:.5,power:.62,lastTarget:.6,made:3,narrow:true});
+            s.balls=[];
+        }
+        const root=document.querySelector('#match'),canvas=root.querySelector('#field');
+        for(let seat=0;seat<4;seat++) {
+            const screen=new Arena.Screen(canvas,s,[0,1,2,3],seat);
+            const guide=Phone.attach(root,seat,false);
+            const paint=round=>{
+                screen.draw(round);
+                guide(round);
+                return [canvas.toDataURL(),root.querySelector('.phone-guide').innerText,
+                    root.querySelector('.action-key').innerText,
+                    root.querySelector('.power-track')?.style.cssText];
+            };
+            const reference=paint(s);
+            const view=JSON.parse(JSON.stringify(RoundSync.frame(s,[],seat)));
+            view.game=s.game;
+            const actual=paint(view);
+            if(actual.some((value,i)=>value!==reference[i])) throw Error(game+' visible state changed for '+seat);
+            if(game==='orders') {
+                const text=seat===2?'交餐':seat===1?'1 / 2':'0 / 2';
+                if(!actual[1].includes(text)) throw Error('Ticket progress missing for '+seat);
+            } else if(seat===2 && !actual[2].includes('入波')) throw Error('Missing last shot feedback');
+        }
+    }""", game)
+
+
 def fly(page, webkit):
     assert page.locator(".stick.dive").count() == 1
     assert "急降" in page.locator(".stick").get_attribute("aria-label")
@@ -98,6 +135,8 @@ def play(browser, game, webkit=False):
             assert len(f["labels"])==1, (game,seat,f)
             marker=f["labels"][0]
             assert abs(marker["x"]-f["x"]) <= 1 and abs(marker["y"]-f["y"]) <= 22, (game,seat,f)
+    if game in ("hoops", "orders"):
+        public_board(page, game)
     assert not errors, errors
     page.context.close()
     print(game, "All seats tracked across both phone orientations.", flush=True)
