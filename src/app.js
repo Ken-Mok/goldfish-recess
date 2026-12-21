@@ -663,7 +663,7 @@
       case 'stay-room':roomChanged(net.room);break;
       case 'start-room':net.send({type:'start'});break;
       case 'ready-room':net.send({type:'ready',run:net.room.run});break;
-      case 'next-room':net.send({type:'next',run:net.room.run});break;
+      case 'next-room':net.next();break;
       case 'back-lobby':net.send({type:'lobby'});break;
       case 'practice':isPractice=true;pickGame();break;
       case 'solo':case 'setup':setup();break;

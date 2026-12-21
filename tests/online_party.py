@@ -10,7 +10,7 @@ from time import monotonic
 from playwright.sync_api import sync_playwright
 
 from direct_play import instrument
-from online_smoke import click, create_room, wait, expect_title, track_connection
+from online_smoke import click, create_room, expect_title, track_connection
 from touch_play import gesture, point
 from browser_smoke import ROOT, stick_point
 from quiz_online import choose, renew, wait_question
@@ -63,27 +63,26 @@ def traffic_run(browser, server):
     }
 
 
-def save_traffic(path, run, pages, phones, elapsed, game_count):
+def save_traffic(path, run, pages, phones, elapsed, game_count, hosts):
     assert len(pages) == 4, "Incomplete player list"
     devices = []
     for i, page in enumerate(pages):
         report = page.evaluate("trafficReport()")
-        devices.append({"seat": i, "role": "host" if i == 0 else "guest",
+        roles = {"host" if host == i else "guest" for host in hosts.values()}
+        devices.append({"seat": i, "role": next(iter(roles)) if len(roles) == 1 else "mixed",
                         "controls": "touch" if i in phones else "keyboard",
                         "viewport": page.viewport_size, **report})
     order = [key for key in devices[0]["games"] if key not in ("setup", "final")]
     assert len(order) == game_count, "Incomplete game order"
     for device in devices:
         assert list(device["games"]) == ["setup", *order, "final"], "Game order mismatch"
-        # The WebRTC host renders locally and sends a copy to each guest.
-        route = "rtcOut" if device["role"] == "host" else "rtcIn"
-        if run["mode"] == "server":
-            route = "wsIn"
         for game in order:
+            route = ("wsIn" if run["mode"] == "server" else
+                     "rtcOut" if device["seat"] == hosts[game] else "rtcIn")
             sample = device["games"][game]
             assert sample["activeSeconds"] > 0 and sample[route]["frames"] > 0 and \
                 sample[route]["frameBytes"] > 0, ("Missing active frames", device["seat"], game, route)
-    report = {**run, "seconds": elapsed, "players": len(devices), "order": order, "devices": devices}
+    report = {**run, "seconds": elapsed, "players": len(devices), "order": order, "hosts": hosts, "devices": devices}
     path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
@@ -123,7 +122,7 @@ def quiz_round(pages, phones):
     return gains
 
 
-def assisted_rejoin(host, guest):
+def assisted_rejoin(host, guest, seat):
     # Delay this real reconnect until the server's grace period has elapsed.
     guest.evaluate("""() => {
         const seat = testSeat, retry = seat.retrySeat;
@@ -131,9 +130,104 @@ def assisted_rejoin(host, guest):
         seat.socket.close();
     }""")
     guest.wait_for_function("() => window.partyInterrupted")
-    host.wait_for_function("() => testSeat.room.assisted[3]", timeout=6000)
+    host.wait_for_function("seat => testSeat.room?.assisted[seat]", arg=seat, timeout=6000)
     guest.evaluate("testSeat.connect()")
-    guest.wait_for_function("() => testSeat.seat===3 && testSeat.socket.readyState===WebSocket.OPEN && testSeat.room.members[3]==='here'")
+    guest.wait_for_function("""seat => testSeat.seat===seat && !testSeat.deadline &&
+        testSeat.socket?.readyState===WebSocket.OPEN && testSeat.room?.members[seat]==='here'""", arg=seat)
+
+
+def wait(page, selector, timeout=15000):
+    # The shared smoke helper can expose room text on timeout.
+    page.locator(selector).first.wait_for(state="visible", timeout=timeout)
+
+
+def room_host(pages, stage, *, observers=None):
+    """Select the host after the instrumented views agree on stage and run."""
+    observers = pages if observers is None else observers
+    until = monotonic() + 15
+    while True:
+        views = [p.evaluate("""() => {
+            const r=window.testSeat?.room;
+            return r ? [r.host,r.stage,r.run] : null;
+        }""") for p in observers]
+        view = views[0]
+        if view and view[1] == stage and all(other == view for other in views):
+            assert 0 <= view[0] < len(pages)
+            return pages[view[0]]
+        if monotonic() >= until:
+            raise AssertionError(f"Room did not agree on a host for {stage}: {views}")
+        pages[0].wait_for_timeout(50)
+
+
+class PartyConnections:
+    """Retain only welcomes, bounded lookup misses and sanitized outcomes."""
+
+    recovery_limit = 42
+
+    def __init__(self, failures, clock=monotonic):
+        self.clock = clock
+        self.started = clock()
+        self.failures = failures
+        self.welcomes = [0] * 4
+        self.confirmed = [False] * 4
+        self.recovering = {}
+
+    def track(self, seat, socket):
+        first = True
+        returning = False
+        generation = 0
+
+        def sent(raw):
+            nonlocal returning
+            if json.loads(raw).get("type") == "resume":
+                returning = self.confirmed[seat]
+
+        def received(raw):
+            nonlocal first, generation
+            packet = json.loads(raw)
+            kind = packet.get("type")
+            if first:
+                first = False
+                socket.remove_listener("framesent", sent)
+                if kind == "welcome" and packet.get("seat") == seat:
+                    self.welcomes[seat] += 1
+                    generation = self.welcomes[seat]
+                    return
+                socket.remove_listener("framereceived", received)
+                if returning and kind == "error" and packet.get("code") == "missing":
+                    self.recovering.setdefault(seat, (self.clock(), self.welcomes[seat]))
+                    print(round(self.clock() - self.started), "player", seat + 1,
+                          "renewal lookup missed", flush=True)
+                else:
+                    self.failures.append(f"Unexpected handshake for player {seat + 1}")
+            elif kind == "error":
+                socket.remove_listener("framereceived", received)
+                self.failures.append(f"Room handshake ended before confirmation for player {seat + 1}")
+            elif kind == "room" and packet["members"][seat] == "here":
+                socket.remove_listener("framereceived", received)
+                self.confirmed[seat] = True
+                recovery = self.recovering.get(seat)
+                if recovery and generation > recovery[1]:
+                    elapsed = self.clock() - recovery[0]
+                    if elapsed > self.recovery_limit:
+                        self.failures.append(f"Late recovery for player {seat + 1}")
+                    else:
+                        print("Player", seat + 1, "confirmed the same seat after",
+                              round(elapsed, 2), "seconds", flush=True)
+                    del self.recovering[seat]
+
+        socket.on("framesent", sent)
+        socket.on("framereceived", received)
+
+    def check(self, *, done=False):
+        assert not self.failures, self.failures[:3]
+        overdue = [seat + 1 for seat, (started, _) in self.recovering.items()
+                   if done or self.clock() - started > self.recovery_limit]
+        assert not overdue, f"Unconfirmed seat recovery for players {overdue}"
+
+
+def direct_counts(page):
+    return page.evaluate("() => [wireTotals.wsOut.finish??0,wireTotals.rtc.frame??0,wireTotals.rtc.input??0]")
 
 
 def party(browser, url, server=False, traffic=None, count=18):
@@ -144,22 +238,12 @@ def party(browser, url, server=False, traffic=None, count=18):
     elapsed=monotonic()
     games=set()
     totals=[0]*4
-    connections=[0]*4
+    connections=PartyConnections(failures)
     bests=[{"shells":10000} for _ in range(4)]
     completed_quizzes=0
     assisted=False
-    def track(index, socket):
-        # Count a replacement only when the server confirms the same seat.
-        # Record no message bodies, room credentials or private keys.
-        def first_packet(data):
-            packet=json.loads(data)
-            if packet.get("type")=="welcome" and packet.get("seat")==index:
-                connections[index]+=1
-            else:
-                print(round(monotonic()-elapsed),"player",index+1,"handshake",packet.get("type"),
-                      packet.get("code") if packet.get("type")=="error" else "",flush=True)
-                failures.append(f"Unexpected handshake for player {index+1}")
-        socket.once("framereceived",first_packet)
+    hosts={}
+    guest_inputs=[0]*4
     phones={0:(844,390),1:(390,844),3:(740,390)}
     for index in range(4):
         width,height=phones.get(index,(882,560))
@@ -170,7 +254,7 @@ def party(browser, url, server=False, traffic=None, count=18):
         page.on("console",lambda msg: failures.append("Console error") if msg.type=="error" else None)
         page.add_init_script("""if(!localStorage.getItem('goldfish-recess.v1'))
             localStorage.setItem('goldfish-recess.v1', JSON.stringify({scores:{shells:10000}}));""")
-        page.on("websocket",lambda socket,i=index: track(i,socket))
+        page.on("websocket",lambda socket,i=index: connections.track(i,socket))
         instrument(page,traffic=bool(traffic))
         pages.append(page)
         if index==0:
@@ -205,6 +289,7 @@ def party(browser, url, server=False, traffic=None, count=18):
     wait(pages[-1],f".instructions:has-text('{count} 關')")
     click(host,"start-room")
     for n in range(count):
+        previous_wire = [direct_counts(p) for p in pages] if not server else None
         for page in pages:
             wait(page,".panel-brief")
             assert f"第 {n+1} / {count} 關" in page.locator("#dialog-title").inner_text()
@@ -213,10 +298,13 @@ def party(browser, url, server=False, traffic=None, count=18):
             # A slow worker or a reconnect may still be delivering the shared board.
             wait(page,"#field",30000)
             page.locator("#count").wait_for(state="hidden",timeout=20000)
+        host=room_host(pages,"play")
+        host_seat=pages.index(host)
         title=host.locator(".caption h2").inner_text()
         game=host.evaluate("testSeat.room.game")
         assert game in roster and game not in games
         games.add(game)
+        hosts[game]=host_seat
         quiz=game.startswith("quiz")
         if quiz:
             for i, page in enumerate(pages):
@@ -272,7 +360,8 @@ def party(browser, url, server=False, traffic=None, count=18):
                             page.keyboard.up(key)
                     page.keyboard.press("ArrowRight")
             if server and not assisted and game!="shells":
-                assisted_rejoin(host,pages[3])
+                guest=3 if host_seat!=3 else 2
+                assisted_rejoin(host,pages[guest],guest)
                 assisted=True
         for i,page in enumerate(pages):
             wait(page,".panel-result",117000 if quiz else 90000 if game=="parcel" else 56000)
@@ -296,13 +385,23 @@ def party(browser, url, server=False, traffic=None, count=18):
                 bests[i][game]=max(bests[i].get(game,-1),standings[i][0])
             assert record(page)["scores"]==bests[i]
             assert record(page)["played"]==int(n==count-1)
+        if previous_wire is not None:
+            for seat,page in enumerate(pages):
+                finish, frames, inputs = (after-before for after,before in
+                    zip(direct_counts(page),previous_wire[seat]))
+                if seat==host_seat:
+                    assert finish>=1 and frames>0, (n+1,seat,finish,frames)
+                else:
+                    assert finish==frames==0, (n+1,seat,finish,frames)
+                    guest_inputs[seat]+=inputs
         if n==count-1:
             saved=record(pages[1])
             renew(pages[1])
             assert record(pages[1])==saved
-        print(round(monotonic()-elapsed), n+1, title, "totals",totals,"sockets",connections,flush=True)
-        assert not failures,failures[:3]
-        click(host,"next-room")
+        print(round(monotonic()-elapsed), n+1, title, "totals",totals,
+              "sockets",connections.welcomes,flush=True)
+        connections.check()
+        click(room_host(pages,"result"),"next-room")
     assert len(games)==count
     if count==18:
         assert games==set(roster) and completed_quizzes==3
@@ -317,7 +416,7 @@ def party(browser, url, server=False, traffic=None, count=18):
         assert record(page)["won"]==int(can_win and totals[i]==max(totals))
         moving=page.evaluate("Object.values(rounds).filter(s=>s.steer).length")
         assert moving==(12 if count==18 else len(games & set(page.evaluate("Recess.catalog.filter(g=>g.steer).map(g=>g.id)"))))
-    assert min(connections)>1, connections
+    assert min(connections.welcomes)>1, connections.welcomes
     # Sum application payloads across the four clients. This excludes the
     # static site, protocol overhead and any internal Vercel operations.
     wire=[page.evaluate('wireTotals') for page in pages]
@@ -326,22 +425,28 @@ def party(browser, url, server=False, traffic=None, count=18):
         assert all(t['wsOut'].get('input',0)>0 for t in wire)
     else:
         assert all(not t['wsIn'].get('frame') and not t['wsOut'].get('input') for t in wire)
-        assert wire[0]['wsOut'].get('finish',0)>=count
-        assert wire[0]['rtc'].get('frame',0)>count
-        assert all(t['rtc'].get('input',0)>0 for t in wire[1:])
+        assert sum(t['wsOut'].get('finish',0) for t in wire)>=count
+        assert sum(t['rtc'].get('frame',0) for t in wire)>count
+        assert all(guest_inputs[i]>0 for i in range(4) if list(hosts.values()).count(i)<count)
     print("Payload bytes across all players, WebSocket sent + received",sum(t['bytes'] for t in wire),
           "WebRTC sent",sum(t['directBytes'] for t in wire),flush=True)
     if traffic:
-        save_traffic(traffic,run,pages,phones,monotonic()-elapsed,len(games))
-    last_record=record(pages[1])
-    pages[1].reload()
-    wait(pages[1],".panel-final")
-    assert record(pages[1])==last_record
+        save_traffic(traffic,run,pages,phones,monotonic()-elapsed,len(games),hosts)
+    reloaded=pages[1]
+    last_record=record(reloaded)
+    reloaded.reload()
+    wait(reloaded,".panel-final")
+    assert record(reloaded)==last_record
+    assert [int(reloaded.locator(f".standing.seat-{j} strong").inner_text().split()[0]) for j in range(4)]==totals
+    # Reload clears this page's test-only connection handle. Verify its role
+    # through the displayed control and the other three authoritative views.
+    host=room_host(pages,"final",observers=[page for page in pages if page is not reloaded])
+    assert reloaded.locator('[data-act="back-lobby"]').is_visible()==(reloaded is host)
     click(host,"back-lobby")
     for player in reversed(pages):
         wait(player,"#code")
         click(player,"exit-room")
-    assert not failures,failures
+    connections.check(done=True)
     print("Full party finished, four clients stayed in sync across connection renewals.")
 
 

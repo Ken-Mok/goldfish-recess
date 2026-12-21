@@ -174,7 +174,7 @@ Run `node --test tests/build.test.mjs` for the packaging checks alone. They buil
 
 Open [the local game](http://127.0.0.1:46734/) while the server runs. The server defaults to the loopback interface. The build also produces `dist/goldfish-recess.html` for offline play and `dist/web/` for Vercel. The optional `--inline` flag produces a version for an embedded frame.
 
-The **1,000,000-byte limit** applies only to the standalone HTML. The current 18-game build uses 939,752 raw bytes, leaving 60,248 bytes for growth. The #31 minification comparison records the earlier pre-quiz build. If it exceeds the limit, the build [reports the excess](tools/sizes.mjs) and fails. The log and GitHub Actions summary show raw bytes and estimates for gzip level 9 and Brotli quality 6 per hosted file. [Historical minification comparison](docs/bundle-minification.md)
+The **1,000,000-byte limit** applies only to the standalone HTML. The current 18-game build uses 940,455 raw bytes, leaving 59,545 bytes for growth. The #31 minification comparison records the earlier pre-quiz build. If it exceeds the limit, the build [reports the excess](tools/sizes.mjs) and fails. The log and GitHub Actions summary show raw bytes and estimates for gzip level 9 and Brotli quality 6 per hosted file. [Historical minification comparison](docs/bundle-minification.md)
 
 ### Chromium browser checks
 

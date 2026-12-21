@@ -2,6 +2,7 @@
 const Online = (() => {
   'use strict';
   const site='https://goldfish-recess.vercel.app/';
+  const SEAT_RETRY_MS=42000;
   const valid=code=>/^[A-HJ-NP-Z2-9]{6}$/.test(code);
   // Copied links offer a choice of modes. A room QR is an explicit join.
   const scanned=()=>location.hash.startsWith('#join=');
@@ -41,7 +42,7 @@ const Online = (() => {
     // Open the next socket first and retire the old one after acknowledgement.
     // A direct room can stagger these handoffs independently of game timing.
     connect(renew=false) {
-      if(!renew && this.deadline && Date.now()>=this.deadline) return this.handlers.end('expired');
+      if(!renew && this.deadline && Date.now()>=this.deadline) return this.end('expired');
       const url=new URL('/api/socket',location.href);
       url.protocol=location.protocol==='https:'?'wss:':'ws:';
       let socket,firstRoom=true;
@@ -73,21 +74,26 @@ const Online = (() => {
         if(this.socket!==socket) return;
         this.received=Date.now();
         if(m.type==='welcome') {
+          if(this.code!==m.code || this.seat!==m.seat) this.nextIntent=null;
+          this.welcomedSocket=socket;
           this.held=0;this.stick=null;this.deadline=0;this.attempt=0;this.seat=m.seat;
           this.code=m.code;this.token=m.token;
           this.mode=m.mode||'server';
           this.handoffKey=m.handoffKey || null;
           remember(m.code,m.token);setHash('#room='+m.code);
         } else if(m.type==='error') {
+          if(m.code==='host') this.nextIntent=null;
           if(this.room && !firstRoom) this.handlers.error(m.code);
           // A fresh worker can briefly miss the room during a handoff. Only
           // retry a previously accepted seat, never a new scan or bad key.
           else if(this.token && ['missing','network','busy'].includes(m.code))
             this.disconnected(socket,1012);
-          else this.handlers.end(m.code);
+          else this.end(m.code);
         } else if(m.type==='signal') {
           this.direct?.links.accept(m);
         } else if(m.type==='room') {
+          if(this.nextIntent && (m.stage!=='result' || m.run!==this.nextIntent.run || m.host!==this.seat))
+            this.nextIntent=null;
           // A drop clears Ready on the server. Restore only the choice that
           // the player already made in this round, once per new connection.
           if(firstRoom && m.stage==='brief' && this.readyRun===m.run && !m.ready[this.seat])
@@ -138,6 +144,7 @@ const Online = (() => {
         const canRotate=this.mode==='webrtc' || !['play','countdown'].includes(this.room?.stage);
         if(this.room && !this.pending && ((canRotate && age>231000+this.seat*5200) || age>280000))
           this.connect(true);
+        this.retryNext(now);
       },2500);
     }
     cancelRenewal() {
@@ -153,18 +160,37 @@ const Online = (() => {
       // The live round and peer connections do not need the signaling
       // socket. Keep them during a short interruption in that socket alone.
       this.release(!reason && this.direct?.info?.stage==='direct');
-      if(reason) return this.handlers.end(reason);
+      if(reason) return this.end(reason);
       this.retrySeat();
     }
     retrySeat() {
-      if(!this.token) return this.handlers.end('network');
+      if(!this.token) return this.end('network');
       if(!this.deadline) {
-        this.deadline=Date.now()+42000;
+        this.deadline=Date.now()+SEAT_RETRY_MS;
         if(!this.room) this.handlers.retry();
       }
       const delay=Math.min(3500,400*2**this.attempt++);
-      if(Date.now()+delay>this.deadline) return this.handlers.end('expired');
+      if(Date.now()+delay>this.deadline) return this.end('expired');
       this.retry=setTimeout(()=>this.connect(),delay);
+    }
+    end(reason) {
+      this.nextIntent=null;
+      this.handlers.end(reason);
+    }
+    next() {
+      const room=this.room;
+      if(room?.stage!=='result' || room.host!==this.seat || this.nextIntent) return;
+      const now=Date.now();
+      this.nextIntent={run:room.run,until:now+SEAT_RETRY_MS};
+      this.retryNext(now);
+    }
+    retryNext(now) {
+      const intent=this.nextIntent;
+      if(!intent) return;
+      if(now>=intent.until) this.nextIntent=null;
+      // OPEN can precede the welcome. A replay on a welcomed socket is
+      // safe because the coordinator advances only the matching result.
+      else if(this.socket===this.welcomedSocket) this.send({type:'next',run:intent.run});
     }
     send(packet) {
       if(packet.type==='input' && this.mode==='webrtc') return this.direct?.input(packet);
@@ -198,10 +224,11 @@ const Online = (() => {
         this.room=null;this.held=0;this.stick=null;
       }
       const socket=this.socket;
-      this.socket=null;
+      this.socket=this.welcomedSocket=null;
       this.cancelRenewal();socket?.close();
     }
     leave() {
+      this.nextIntent=null;
       this.send({type:'leave'});
       this.release();
       if(this.code && this.token && recall(this.code)===this.token) remember(this.code,null);
